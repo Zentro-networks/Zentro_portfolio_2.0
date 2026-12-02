@@ -1,0 +1,12 @@
+@tailwind base;@tailwind components;@tailwind utilities;
+html{scroll-behavior:smooth}
+body{@apply bg-paper text-text font-sans antialiased}
+:focus-visible{outline:2px solid #00A99D;outline-offset:3px}
+@media (prefers-reduced-motion:reduce){html{scroll-behavior:auto}*{animation:none!important;transition:none!important}}
+.wrap{@apply mx-auto w-full max-w-[1480px] px-5 sm:px-6 lg:px-10 xl:px-12}
+.btn{@apply inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-semibold transition duration-300 active:scale-[.98]}
+.btn-solid{@apply bg-teal text-white hover:bg-teal-light}
+.btn-line-dark{@apply border border-white/25 text-mist hover:border-teal-light hover:text-teal-light}
+.btn-line-light{@apply border border-text/25 text-text hover:border-teal hover:text-teal}
+.hair-d{border-color:rgba(244,246,243,.14)}
+.hair-l{border-color:rgba(23,37,36,.14)}

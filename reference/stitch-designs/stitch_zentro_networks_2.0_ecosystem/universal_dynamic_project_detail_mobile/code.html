@@ -1,0 +1,182 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Universal Dynamic Project Detail — Mobile — ZENTRO NETWORKS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#087F7B',
+        'on-primary': '#FFFFFF',
+        'accent': '#00A99D',
+        'on-accent': '#040C0D',
+        'deep-bg': '#040C0D',
+        'dark-bg': '#071415',
+        'light-bg': '#F4F7F3',
+        'light-bg-alt': '#F4F6F3',
+        'body-text': '#172524',
+        'muted-text': '#778581',
+        'success': '#006E2D',
+        'on-success': '#FFFFFF',
+        'success-container': '#E6F6EC',
+        'on-success-container': '#003914',
+        'warning': '#904D00',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFF4E5',
+        'on-warning-container': '#4D2600',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFEDEA',
+        'on-error-container': '#690005',
+        'info': '#006398',
+        'on-info': '#FFFFFF',
+        'info-container': '#E7F2FF',
+        'on-info-container': '#003351',
+        'status-draft': '#526160',
+        'status-published': '#006E2D',
+        'status-archived': '#778581',
+        'focus-ring': '#00A99D',
+        'light-primary': '#087F7B',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#D6E6E4',
+        'light-on-primary-container': '#00201F',
+        'light-secondary': '#172524',
+        'light-on-secondary': '#FFFFFF',
+        'light-surface': '#F4F7F3',
+        'light-surface-container-low': '#FFFFFF',
+        'light-surface-container': '#EEF2EE',
+        'light-surface-container-high': '#E0E3DF',
+        'light-on-surface': '#172524',
+        'light-on-surface-variant': '#526160',
+        'light-outline': '#778581',
+        'light-outline-variant': '#D6E6E4',
+        'dark-primary': '#00A99D',
+        'dark-on-primary': '#040C0D',
+        'dark-primary-container': '#003735',
+        'dark-on-primary-container': '#95F2ED',
+        'dark-secondary': '#5CBAB5',
+        'dark-on-secondary': '#040C0D',
+        'dark-surface': '#071415',
+        'dark-surface-container-low': '#040C0D',
+        'dark-surface-container': '#0E1D1E',
+        'dark-surface-container-high': '#17282A',
+        'dark-on-surface': '#F2FFFD',
+        'dark-on-surface-variant': '#9FAEAD',
+        'dark-outline': '#526160',
+        'dark-outline-variant': '#253332',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section-sm': '48px',
+        'section-lg': '96px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Manrope"', 'sans-serif'],
+        'headline': ['"Manrope"', 'sans-serif'],
+        'title': ['"Manrope"', 'sans-serif'],
+        'body': ['"Manrope"', 'sans-serif'],
+        'label': ['"Manrope"', 'sans-serif'],
+        'mono': ['"Fira Code"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['64px', { lineHeight: '70px', letterSpacing: '-1.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-md': ['48px', { lineHeight: '54px', letterSpacing: '-1.0px', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '23px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.5px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '300ms',
+        'surface-exit': '200ms',
+        'hero-reveal': '600ms',
+        'device-morph': '450ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+        'hero-reveal': '80ms',
+        'device-morph': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'hero-reveal': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'device-morph': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;family=Fira+Code:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[884px] flex flex-col" data-stitch-vh="min-h-[884px]===min-h-screen">
+    <header class="sticky top-0 z-30 bg-dark-surface border-b border-dark-outline-variant px-gutter-md h-14 flex items-center justify-between">
+      <a href="#projects" class="inline-flex items-center gap-1 text-dark-on-surface font-label text-label-md">
+        <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+        <span>All Projects</span>
+      </a>
+      <span class="px-2 py-0.5 rounded bg-dark-primary-container text-dark-on-primary-container font-label text-label-sm">Sample Project</span>
+    </header>
+
+    <main class="p-gutter-md flex flex-col gap-gutter-lg">
+      <section class="flex flex-col gap-gutter-sm">
+        <h1 class="font-display text-display-md-mobile text-light-on-surface">Servora</h1>
+        <p class="text-body-md text-light-on-surface-variant">CMS-driven dynamic project detail layout supporting unlimited custom sections and verified outcomes.</p>
+        <img src="https://lh3.googleusercontent.com/aida/ALJJyrDJqNVUMy-AulYzmHfHzfF7yYrbgm0oWQBP9ebglsiGxDGpoNagh2-oGK0atFvkS0JTXDF0IudYtX3x_gFKhlbA85hnUR58OPFEqz7qWPx9pebYqOrwAYcMw0Vlm2I3DkAx9zGaVNVrVPLwK5w_FjdfeaEz3o5ScfogItCy7lheQiQ16gydEjBm_vWDb2fvkoE0rDaDpEM3BvPbtbe3SM58ZLletAuSrvwBR1y8PE0qYa9ZSGPu76VpLA" alt="Servora Project Preview" class="w-full h-44 object-cover rounded-xl border border-light-outline-variant">
+      </section>
+
+      <section class="p-4 rounded-xl border border-light-outline-variant bg-light-surface-container-low flex flex-col gap-2">
+        <h2 class="font-title text-title-md">Problem &amp; Proposed Solution</h2>
+        <p class="text-body-sm text-light-on-surface-variant">Streamlines multi-service discovery and appointment scheduling with clean mobile-first booking flows.</p>
+      </section>
+
+      <section class="flex flex-col gap-2">
+        <h2 class="font-title text-title-md">Technology Stack</h2>
+        <div class="flex flex-wrap gap-2">
+          <span class="px-2.5 py-1 rounded-full border border-light-outline-variant bg-light-surface-container-low font-mono text-mono-sm">React</span>
+          <span class="px-2.5 py-1 rounded-full border border-light-outline-variant bg-light-surface-container-low font-mono text-mono-sm">Node.js</span>
+          <span class="px-2.5 py-1 rounded-full border border-light-outline-variant bg-light-surface-container-low font-mono text-mono-sm">MongoDB</span>
+        </div>
+      </section>
+
+      <button type="button" class="w-full py-3 rounded-lg bg-primary text-on-primary font-label text-label-md">Request Similar Solution</button>
+    </main>
+  </div>
+
+
+</body></html>

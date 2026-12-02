@@ -1,0 +1,30 @@
+{
+  "name": "zentro-networks-2.0",
+  "version": "2.0.0",
+  "private": true,
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev": "concurrently -n API,PUBLIC,ADMIN -c cyan,green,magenta \"npm run dev --workspace=apps/api\" \"npm run dev --workspace=apps/public\" \"npm run dev --workspace=apps/admin\"",
+    "dev:api": "npm run dev --workspace=apps/api",
+    "dev:public": "npm run dev --workspace=apps/public",
+    "dev:admin": "npm run dev --workspace=apps/admin",
+    "build": "npm run build --workspace=apps/api && npm run build --workspace=apps/public && npm run build --workspace=apps/admin",
+    "build:public": "npm run build --workspace=apps/public",
+    "build:admin": "npm run build --workspace=apps/admin",
+    "typecheck": "tsc --noEmit -p apps/api/tsconfig.json && tsc --noEmit -p apps/public/tsconfig.json && tsc --noEmit -p apps/admin/tsconfig.json",
+    "seed": "npm run seed --workspace=apps/api",
+    "test": "vitest run",
+    "test:e2e": "playwright test"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.52.0",
+    "@types/node": "^22.14.0",
+    "concurrently": "^9.1.2",
+    "tsx": "^4.19.3",
+    "typescript": "^5.8.2",
+    "vitest": "^3.1.1"
+  }
+}

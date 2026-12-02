@@ -1,0 +1,15 @@
+{
+  "name": "@zentro/three-d",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "main": "./src/index.tsx",
+  "types": "./src/index.tsx",
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "three": "^0.175.0",
+    "@react-three/fiber": "^9.1.0",
+    "@react-three/drei": "^10.0.5"
+  }
+}

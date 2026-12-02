@@ -1,0 +1,251 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Page Management &amp; 8-Step Page Wizard — ZENTRO Admin</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#087F7B',
+        'on-primary': '#FFFFFF',
+        'accent': '#00A99D',
+        'on-accent': '#040C0D',
+        'deep-bg': '#040C0D',
+        'dark-bg': '#071415',
+        'light-bg': '#F4F7F3',
+        'light-bg-alt': '#F4F6F3',
+        'body-text': '#172524',
+        'muted-text': '#778581',
+        'success': '#006E2D',
+        'on-success': '#FFFFFF',
+        'success-container': '#E6F6EC',
+        'on-success-container': '#003914',
+        'warning': '#904D00',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFF4E5',
+        'on-warning-container': '#4D2600',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFEDEA',
+        'on-error-container': '#690005',
+        'info': '#006398',
+        'on-info': '#FFFFFF',
+        'info-container': '#E7F2FF',
+        'on-info-container': '#003351',
+        'status-draft': '#526160',
+        'status-published': '#006E2D',
+        'status-archived': '#778581',
+        'focus-ring': '#00A99D',
+        'light-primary': '#087F7B',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#D6E6E4',
+        'light-on-primary-container': '#00201F',
+        'light-secondary': '#172524',
+        'light-on-secondary': '#FFFFFF',
+        'light-surface': '#F4F7F3',
+        'light-surface-container-low': '#FFFFFF',
+        'light-surface-container': '#EEF2EE',
+        'light-surface-container-high': '#E0E3DF',
+        'light-on-surface': '#172524',
+        'light-on-surface-variant': '#526160',
+        'light-outline': '#778581',
+        'light-outline-variant': '#D6E6E4',
+        'dark-primary': '#00A99D',
+        'dark-on-primary': '#040C0D',
+        'dark-primary-container': '#003735',
+        'dark-on-primary-container': '#95F2ED',
+        'dark-secondary': '#5CBAB5',
+        'dark-on-secondary': '#040C0D',
+        'dark-surface': '#071415',
+        'dark-surface-container-low': '#040C0D',
+        'dark-surface-container': '#0E1D1E',
+        'dark-surface-container-high': '#17282A',
+        'dark-on-surface': '#F2FFFD',
+        'dark-on-surface-variant': '#9FAEAD',
+        'dark-outline': '#526160',
+        'dark-outline-variant': '#253332',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section-sm': '48px',
+        'section-lg': '96px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Manrope"', 'sans-serif'],
+        'headline': ['"Manrope"', 'sans-serif'],
+        'title': ['"Manrope"', 'sans-serif'],
+        'body': ['"Manrope"', 'sans-serif'],
+        'label': ['"Manrope"', 'sans-serif'],
+        'mono': ['"Fira Code"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['64px', { lineHeight: '70px', letterSpacing: '-1.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-md': ['48px', { lineHeight: '54px', letterSpacing: '-1.0px', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '23px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.5px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '300ms',
+        'surface-exit': '200ms',
+        'hero-reveal': '600ms',
+        'device-morph': '450ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+        'hero-reveal': '80ms',
+        'device-morph': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'hero-reveal': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'device-morph': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700&amp;family=Fira+Code:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <header class="bg-light-surface-container-low border-b border-light-outline-variant px-gutter-xl h-16 flex items-center justify-between">
+      <div class="flex items-center gap-gutter-sm">
+        <span class="font-mono text-mono-sm text-light-on-primary-container">CMS / Pages</span>
+        <span class="text-light-outline-variant">/</span>
+        <h1 class="font-title text-title-md text-light-on-surface">Page Management &amp; Dynamic Creation Wizard</h1>
+      </div>
+      <div class="flex items-center gap-gutter-sm">
+        <div class="inline-flex p-1 rounded bg-light-surface-container border border-light-outline-variant font-label text-label-sm">
+          <button type="button" class="px-gutter-sm py-1 rounded-sm bg-primary text-on-primary">Table</button>
+          <button type="button" class="px-gutter-sm py-1 rounded-sm text-light-on-surface-variant">Grid</button>
+          <button type="button" class="px-gutter-sm py-1 rounded-sm text-light-on-surface-variant">Tree</button>
+        </div>
+        <button type="button" class="px-gutter-md py-gutter-xs rounded bg-primary text-on-primary font-label text-label-md">+ Add New Page</button>
+      </div>
+    </header>
+
+    <main class="flex-1 p-gutter-xl flex flex-col gap-gutter-xl max-w-7xl mx-auto w-full">
+
+      <!-- 8-Step Dynamic Page Creation Wizard -->
+      <section class="bg-light-surface-container-low border border-light-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-lg">
+        <div class="flex flex-wrap items-center justify-between gap-gutter-sm border-b border-light-outline-variant pb-gutter-md">
+          <div>
+            <span class="font-label text-label-sm text-light-on-primary-container uppercase">No-Code Page Creation Workflow</span>
+            <h2 class="font-headline text-title-lg text-light-on-surface">Create New Public Page (Zero Code Deploy)</h2>
+          </div>
+          <span class="font-mono text-mono-sm text-light-on-primary-container">Step 2 of 8 · Creation Method</span>
+        </div>
+
+        <!-- 8 Stepper Pills -->
+        <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-8 gap-gutter-xs text-center font-label text-label-sm">
+          <div class="p-gutter-xs rounded bg-success-container text-on-success-container">1. Identity</div>
+          <div class="p-gutter-xs rounded bg-primary text-on-primary">2. Template</div>
+          <div class="p-gutter-xs rounded bg-light-surface-container text-light-on-surface-variant">3. Components</div>
+          <div class="p-gutter-xs rounded bg-light-surface-container text-light-on-surface-variant">4. Customize</div>
+          <div class="p-gutter-xs rounded bg-light-surface-container text-light-on-surface-variant">5. Navigation</div>
+          <div class="p-gutter-xs rounded bg-light-surface-container text-light-on-surface-variant">6. SEO</div>
+          <div class="p-gutter-xs rounded bg-light-surface-container text-light-on-surface-variant">7. 3-Dev Preview</div>
+          <div class="p-gutter-xs rounded bg-light-surface-container text-light-on-surface-variant">8. Publish</div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-4 gap-gutter-md">
+          <div class="p-gutter-md rounded-lg border-2 border-primary bg-light-surface">
+            <p class="font-title text-title-md">Blank Canvas</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Start empty and compose sections in Visual Builder.</p>
+          </div>
+          <div class="p-gutter-md rounded-lg border border-light-outline-variant bg-light-surface-container-low">
+            <p class="font-title text-title-md">Predefined Template</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Solution landing, case study, or legal layout.</p>
+          </div>
+          <div class="p-gutter-md rounded-lg border border-light-outline-variant bg-light-surface-container-low">
+            <p class="font-title text-title-md">Duplicate Existing</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Clone structure and styles from any live page.</p>
+          </div>
+          <div class="p-gutter-md rounded-lg border border-light-outline-variant bg-light-surface-container-low">
+            <p class="font-title text-title-md">My Templates</p>
+            <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Reuse saved custom organization templates.</p>
+          </div>
+        </div>
+      </section>
+
+      <!-- Page Inventory Table (All Statuses & Actions) -->
+      <section class="bg-light-surface-container-low border border-light-outline-variant rounded-xl overflow-hidden">
+        <div class="px-gutter-lg py-gutter-md border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm">
+          <div class="flex flex-wrap gap-gutter-xs font-label text-label-sm">
+            <span class="px-gutter-sm py-1 rounded bg-primary text-on-primary">All (14)</span>
+            <span class="px-gutter-sm py-1 rounded bg-light-surface-container text-light-on-surface-variant">Published (11)</span>
+            <span class="px-gutter-sm py-1 rounded bg-light-surface-container text-light-on-surface-variant">Drafts (2)</span>
+            <span class="px-gutter-sm py-1 rounded bg-light-surface-container text-light-on-surface-variant">Scheduled (1)</span>
+            <span class="px-gutter-sm py-1 rounded bg-light-surface-container text-light-on-surface-variant">Archived</span>
+          </div>
+          <input type="search" aria-label="Search pages" placeholder="Filter by title or /slug..." class="px-gutter-md py-1 rounded bg-light-surface border border-light-outline-variant text-body-sm">
+        </div>
+
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="bg-light-surface-container border-b border-light-outline-variant font-label text-label-md text-light-on-surface-variant">
+              <th class="px-gutter-md py-gutter-sm">Page Title &amp; Slug</th>
+              <th class="px-gutter-md py-gutter-sm">Nav Placement</th>
+              <th class="px-gutter-md py-gutter-sm">Status</th>
+              <th class="px-gutter-md py-gutter-sm text-right">Actions</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-light-outline-variant text-body-sm">
+            <tr>
+              <td class="px-gutter-md py-gutter-sm"><p class="font-semibold">Homepage</p><p class="font-mono text-mono-sm text-light-on-surface-variant">/</p></td>
+              <td class="px-gutter-md py-gutter-sm">Main Nav + Footer</td>
+              <td class="px-gutter-md py-gutter-sm"><span class="px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm">Published</span></td>
+              <td class="px-gutter-md py-gutter-sm text-right font-label text-label-sm text-light-on-primary-container">Edit in Builder · Preview · History</td>
+            </tr>
+            <tr>
+              <td class="px-gutter-md py-gutter-sm"><p class="font-semibold">Enterprise Cloud Migration</p><p class="font-mono text-mono-sm text-light-on-surface-variant">/solutions/cloud-migration</p></td>
+              <td class="px-gutter-md py-gutter-sm">Services Dropdown (Nested)</td>
+              <td class="px-gutter-md py-gutter-sm"><span class="px-gutter-sm py-0.5 rounded-full bg-warning-container text-on-warning-container font-label text-label-sm">Draft</span></td>
+              <td class="px-gutter-md py-gutter-sm text-right font-label text-label-sm text-light-on-primary-container">Edit · Duplicate · Archive · Delete</td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+    </main>
+  </div>
+
+
+</body></html>

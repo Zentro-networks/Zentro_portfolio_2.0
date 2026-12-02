@@ -1,0 +1,240 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Universal Project Detail Template — ZENTRO NETWORKS</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'primary': '#087F7B',
+        'on-primary': '#FFFFFF',
+        'accent': '#00A99D',
+        'on-accent': '#040C0D',
+        'deep-bg': '#040C0D',
+        'dark-bg': '#071415',
+        'light-bg': '#F4F7F3',
+        'light-bg-alt': '#F4F6F3',
+        'body-text': '#172524',
+        'muted-text': '#778581',
+        'success': '#006E2D',
+        'on-success': '#FFFFFF',
+        'success-container': '#E6F6EC',
+        'on-success-container': '#003914',
+        'warning': '#904D00',
+        'on-warning': '#FFFFFF',
+        'warning-container': '#FFF4E5',
+        'on-warning-container': '#4D2600',
+        'error': '#BA1A1A',
+        'on-error': '#FFFFFF',
+        'error-container': '#FFEDEA',
+        'on-error-container': '#690005',
+        'info': '#006398',
+        'on-info': '#FFFFFF',
+        'info-container': '#E7F2FF',
+        'on-info-container': '#003351',
+        'status-draft': '#526160',
+        'status-published': '#006E2D',
+        'status-archived': '#778581',
+        'focus-ring': '#00A99D',
+        'light-primary': '#087F7B',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#D6E6E4',
+        'light-on-primary-container': '#00201F',
+        'light-secondary': '#172524',
+        'light-on-secondary': '#FFFFFF',
+        'light-surface': '#F4F7F3',
+        'light-surface-container-low': '#FFFFFF',
+        'light-surface-container': '#EEF2EE',
+        'light-surface-container-high': '#E0E3DF',
+        'light-on-surface': '#172524',
+        'light-on-surface-variant': '#526160',
+        'light-outline': '#778581',
+        'light-outline-variant': '#D6E6E4',
+        'dark-primary': '#00A99D',
+        'dark-on-primary': '#040C0D',
+        'dark-primary-container': '#003735',
+        'dark-on-primary-container': '#95F2ED',
+        'dark-secondary': '#5CBAB5',
+        'dark-on-secondary': '#040C0D',
+        'dark-surface': '#071415',
+        'dark-surface-container-low': '#040C0D',
+        'dark-surface-container': '#0E1D1E',
+        'dark-surface-container-high': '#17282A',
+        'dark-on-surface': '#F2FFFD',
+        'dark-on-surface-variant': '#9FAEAD',
+        'dark-outline': '#526160',
+        'dark-outline-variant': '#253332',
+      },
+      borderRadius: {
+        'sm': '4px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '24px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '16px',
+        'gutter-lg': '24px',
+        'gutter-xl': '32px',
+        'section-sm': '48px',
+        'section-lg': '96px',
+        'page-margin': '24px',
+      },
+      fontFamily: {
+        'display': ['"Manrope"', 'sans-serif'],
+        'headline': ['"Manrope"', 'sans-serif'],
+        'title': ['"Manrope"', 'sans-serif'],
+        'body': ['"Manrope"', 'sans-serif'],
+        'label': ['"Manrope"', 'sans-serif'],
+        'mono': ['"Fira Code"', 'monospace'],
+      },
+      fontSize: {
+        'display-lg': ['64px', { lineHeight: '70px', letterSpacing: '-1.5px', fontWeight: '700' }],
+        'display-lg-mobile': ['32px', { lineHeight: '38px', letterSpacing: '-0.75px', fontWeight: '700' }],
+        'display-md': ['48px', { lineHeight: '54px', letterSpacing: '-1.0px', fontWeight: '700' }],
+        'display-md-mobile': ['28px', { lineHeight: '34px', letterSpacing: '-0.5px', fontWeight: '700' }],
+        'headline-lg': ['36px', { lineHeight: '44px', letterSpacing: '-0.5px', fontWeight: '600' }],
+        'headline-lg-mobile': ['24px', { lineHeight: '30px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'headline-md': ['28px', { lineHeight: '34px', letterSpacing: '-0.25px', fontWeight: '600' }],
+        'title-lg': ['20px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-md': ['16px', { lineHeight: '24px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-lg': ['18px', { lineHeight: '28px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-md': ['15px', { lineHeight: '23px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['13px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['14px', { lineHeight: '20px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '16px', letterSpacing: '0.25px', fontWeight: '600' }],
+        'label-sm': ['11px', { lineHeight: '14px', letterSpacing: '0.5px', fontWeight: '600' }],
+        'mono-sm': ['12px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '150ms',
+        'surface-enter': '300ms',
+        'surface-exit': '200ms',
+        'hero-reveal': '600ms',
+        'device-morph': '450ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+        'hero-reveal': '80ms',
+        'device-morph': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-enter': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+        'hero-reveal': 'cubic-bezier(0.16, 1, 0.3, 1)',
+        'device-morph': 'cubic-bezier(0.22, 1, 0.36, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&amp;family=Fira+Code:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>.material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle; }</style>
+</head>
+<body class="bg-dark-surface text-dark-on-surface font-body antialiased">
+  <div class="min-h-[1024px] flex flex-col" data-stitch-vh="min-h-[1024px]===min-h-screen">
+
+    <!-- Contextual Case Study Header -->
+    <header class="bg-dark-surface border-b border-dark-outline-variant px-gutter-xl h-16 flex items-center justify-between">
+      <div class="flex items-center gap-gutter-md">
+        <a href="#projects" class="inline-flex items-center gap-gutter-xs font-label text-label-md text-dark-on-surface-variant hover:text-dark-on-surface">
+          <span class="material-symbols-outlined text-title-md" aria-hidden="true">arrow_back</span>
+          <span>All Projects</span>
+        </a>
+        <span class="text-dark-outline-variant">/</span>
+        <span class="font-mono text-mono-sm text-dark-primary">Universal CMS Case Study Template</span>
+      </div>
+      <div class="flex items-center gap-gutter-sm">
+        <a href="#live" class="px-gutter-md py-gutter-xs rounded border border-dark-outline-variant text-dark-on-surface font-label text-label-md">Live Demo ↗</a>
+        <a href="#enquiry" class="px-gutter-md py-gutter-xs rounded bg-primary text-on-primary font-label text-label-md">Request Similar Solution</a>
+      </div>
+    </header>
+
+    <main class="flex-1">
+      <!-- Project Hero -->
+      <section class="bg-deep-bg py-section-lg border-b border-dark-outline-variant">
+        <div class="max-w-7xl mx-auto px-gutter-xl grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl items-center">
+          <div class="lg:col-span-6 flex flex-col gap-gutter-md">
+            <div class="flex flex-wrap items-center gap-gutter-xs">
+              <span class="px-gutter-sm py-0.5 rounded-full bg-success-container text-on-success-container font-label text-label-sm">Completed sample / Live demo</span>
+              <span class="px-gutter-sm py-0.5 rounded-full bg-dark-surface-container border border-dark-outline-variant font-mono text-mono-sm text-dark-primary">Hospitality &amp; QR Operations</span>
+            </div>
+            <h1 data-design-text-token="display-md" class="font-display text-display-md text-dark-on-surface">Servora — Contactless QR Ordering Platform</h1>
+            <p class="font-body text-body-lg text-dark-on-surface-variant text-pretty">
+              Universal dynamic case study layout supporting all 7 existing builds and unlimited future Admin-created projects without code changes.
+            </p>
+            <div class="flex flex-wrap gap-gutter-xs">
+              <span class="px-gutter-sm py-gutter-xs rounded bg-dark-surface-container border border-dark-outline-variant font-mono text-mono-sm">React</span>
+              <span class="px-gutter-sm py-gutter-xs rounded bg-dark-surface-container border border-dark-outline-variant font-mono text-mono-sm">Node.js</span>
+              <span class="px-gutter-sm py-gutter-xs rounded bg-dark-surface-container border border-dark-outline-variant font-mono text-mono-sm">MongoDB</span>
+              <span class="px-gutter-sm py-gutter-xs rounded bg-dark-surface-container border border-dark-outline-variant font-mono text-mono-sm">Vercel</span>
+            </div>
+          </div>
+          <div class="lg:col-span-6">
+            <img src="https://lh3.googleusercontent.com/aida/ALJJyrDJqNVUMy-AulYzmHfHzfF7yYrbgm0oWQBP9ebglsiGxDGpoNagh2-oGK0atFvkS0JTXDF0IudYtX3x_gFKhlbA85hnUR58OPFEqz7qWPx9pebYqOrwAYcMw0Vlm2I3DkAx9zGaVNVrVPLwK5w_FjdfeaEz3o5ScfogItCy7lheQiQ16gydEjBm_vWDb2fvkoE0rDaDpEM3BvPbtbe3SM58ZLletAuSrvwBR1y8PE0qYa9ZSGPu76VpLA" alt="Servora tablet and mobile interface" class="w-full h-80 object-cover rounded-xl border border-dark-outline-variant">
+          </div>
+        </div>
+      </section>
+
+      <!-- Problem vs Proposed Solution + Architecture (Editorial Light) -->
+      <section class="bg-light-surface text-light-on-surface py-section-lg border-b border-light-outline-variant">
+        <div class="max-w-7xl mx-auto px-gutter-xl grid grid-cols-1 lg:grid-cols-12 gap-gutter-xl">
+          <div class="lg:col-span-6 bg-light-surface-container-low border border-light-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-sm">
+            <span class="font-label text-label-md text-light-on-primary-container uppercase">Business Problem</span>
+            <h2 class="font-headline text-title-lg text-light-on-surface">Manual Table Ordering &amp; Kitchen Bottlenecks</h2>
+            <p class="font-body text-body-md text-light-on-surface-variant">Paper menus and manual order relay slow down table turnover and introduce kitchen communication errors during peak hours.</p>
+          </div>
+          <div class="lg:col-span-6 bg-light-surface-container-low border border-light-outline-variant rounded-xl p-gutter-xl flex flex-col gap-gutter-sm">
+            <span class="font-label text-label-md text-light-on-primary-container uppercase">Proposed Solution</span>
+            <h2 class="font-headline text-title-lg text-light-on-surface">Table-Specific QR &amp; Live Kitchen Portal</h2>
+            <p class="font-body text-body-md text-light-on-surface-variant">Bilingual digital menus scoped per table QR code, routing orders straight to role-based Kitchen and Admin portals with real-time status.</p>
+          </div>
+
+          <!-- User Roles, Outcomes & Custom CMS Fields -->
+          <div class="lg:col-span-12 grid grid-cols-1 md:grid-cols-3 gap-gutter-md pt-gutter-md">
+            <div class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-lg">
+              <p class="font-label text-label-sm text-light-on-primary-container uppercase">Role-Based Portals</p>
+              <p class="font-title text-title-md mt-1">Diner · Kitchen · Admin</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Repeatable role slots rendered dynamically from CMS schema.</p>
+            </div>
+            <div class="bg-light-surface-container-low border border-light-outline-variant rounded-lg p-gutter-lg">
+              <p class="font-label text-label-sm text-light-on-primary-container uppercase">Verified Outcome</p>
+              <p class="font-title text-title-md mt-1">Live Vercel Demonstration</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Shows deployment-pending state automatically when not yet live.</p>
+            </div>
+            <div class="bg-light-surface-container-low border border-dashed border-primary rounded-lg p-gutter-lg">
+              <p class="font-label text-label-sm text-light-on-primary-container uppercase">CMS Custom Fields Slot</p>
+              <p class="font-title text-title-md mt-1">{{project.customSections}}</p>
+              <p class="font-body text-body-sm text-light-on-surface-variant mt-1">Supports repository links, key-value specs, and admin-added blocks.</p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Project-Specific Enquiry CTA -->
+      <section id="enquiry" class="bg-deep-bg text-dark-on-surface py-section-sm">
+        <div class="max-w-5xl mx-auto px-gutter-xl flex flex-col sm:flex-row items-center justify-between gap-gutter-md">
+          <div>
+            <h2 class="font-headline text-title-lg text-dark-on-surface">Need a similar custom platform?</h2>
+            <p class="font-body text-body-md text-dark-on-surface-variant">Pre-fill our enquiry form with this project&#39;s architecture and scope.</p>
+          </div>
+          <a href="#contact" class="px-gutter-xl py-gutter-sm rounded bg-primary text-on-primary font-label text-label-lg whitespace-nowrap">Request Similar Solution</a>
+        </div>
+      </section>
+    </main>
+  </div>
+
+
+</body></html>

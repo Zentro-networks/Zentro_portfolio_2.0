@@ -1,0 +1,24 @@
+{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "ESNext",
+    "moduleResolution": "Bundler",
+    "resolveJsonModule": true,
+    "isolatedModules": true,
+    "esModuleInterop": true,
+    "strict": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "jsx": "react-jsx",
+    "baseUrl": ".",
+    "paths": {
+      "@zentro/schemas": ["packages/schemas/src/index.ts"],
+      "@zentro/utilities": ["packages/utilities/src/index.ts"],
+      "@zentro/ui": ["packages/ui/src/index.ts"],
+      "@zentro/templates": ["packages/templates/src/index.ts"],
+      "@zentro/renderer": ["packages/renderer/src/index.tsx"],
+      "@zentro/three-d": ["packages/three-d/src/index.tsx"]
+    }
+  }
+}

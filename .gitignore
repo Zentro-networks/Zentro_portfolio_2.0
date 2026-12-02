@@ -1,0 +1,27 @@
+# Dependencies
+node_modules/
+.pnp
+.pnp.js
+
+# Builds
+dist/
+build/
+.vite/
+
+# Local databases & uploads
+*.db
+*.db-wal
+*.db-shm
+apps/api/data/
+apps/api/uploads/
+
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Logs & Test artifacts
+*.log
+playwright-report/
+test-results/
+coverage/

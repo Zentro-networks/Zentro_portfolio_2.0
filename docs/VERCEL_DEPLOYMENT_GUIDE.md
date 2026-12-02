@@ -28,12 +28,14 @@ Repository: `https://github.com/Zentro-networks/Zentro_portfolio_2.0.git` (`main
 ## Step 2 — Project 1: `zentro-portfolio-api`
 
 - **Project Name:** `zentro-portfolio-api`
-- **Framework Preset:** Other (Express Serverless via `apps/api/api/index.ts` & `apps/api/vercel.json`)
+- **Framework Preset:** Other *(uses `apps/api/vercel.json` `builds` with `@vercel/node` on `api/index.ts` — avoids `@vercel/static-build` / `STATIC_BUILD_NO_OUT_DIR`)*
 - **Root Directory:** `apps/api`
 - **Node.js Version:** `22.x` (configured in `package.json` `engines`)
 - **Install Command:** `npm install --include=dev --prefix ../..`
-- **Build Command:** `npm run build`
-- **Output Directory:** *(Leave empty — serverless function `api/index.ts`)*
+- **Build Command:** *(Leave empty / Default — `vercel.json` `builds` invokes `@vercel/node` directly on `api/index.ts`)*
+- **Output Directory:** *(Leave empty / Default)*
+- **API Function Entry Point:** `apps/api/api/index.ts`
+- **Routing (`apps/api/vercel.json`):** `/(.*) -> /api/index.ts` with `includeFiles` for `src/**`, `../../packages/schemas/src/**`, `../../packages/utilities/src/**`
 
 **Environment Variables (`zentro-portfolio-api`):**
 - `NODE_ENV` = `production`

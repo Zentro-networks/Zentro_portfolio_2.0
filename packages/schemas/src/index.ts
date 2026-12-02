@@ -104,7 +104,7 @@ export const ComponentInstanceSchema = z.object({
   name: z.string(),
   visible: z.boolean().default(true),
   locked: z.boolean().default(false),
-  props: z.record(z.any()).default({}),
+  props: z.record(z.string(), z.any()).default({}),
   style: z
     .object({
       theme: z.enum(['dark', 'light', 'teal', 'glass']).default('dark'),
@@ -114,9 +114,9 @@ export const ComponentInstanceSchema = z.object({
       paddingY: z.enum(['none', 'sm', 'md', 'lg', 'xl']).default('lg'),
       shadow: z.enum(['none', 'sm', 'md', 'lg', 'glow']).default('none'),
     })
-    .default({}),
-  animation: AnimationConfigSchema.default({}),
-  threeD: ThreeDConfigSchema.default({}),
+    .prefault({}),
+  animation: AnimationConfigSchema.prefault({}),
+  threeD: ThreeDConfigSchema.prefault({}),
   responsive: z
     .object({
       desktop: ResponsiveOverrideSchema.optional(),
@@ -147,7 +147,7 @@ export const PageContentSchema = z.object({
       ogImage: z.string().optional(),
       noIndex: z.boolean().default(false),
     })
-    .default({}),
+    .prefault({}),
 });
 export type PageContent = z.infer<typeof PageContentSchema>;
 

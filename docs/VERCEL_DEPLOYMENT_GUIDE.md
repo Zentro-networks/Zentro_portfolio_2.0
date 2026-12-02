@@ -32,7 +32,7 @@ In your Supabase project dashboard → **Storage**:
 - **Framework Preset:** Other (Express Serverless via `apps/api/api/index.ts` & `apps/api/vercel.json`)
 - **Root Directory:** `apps/api`
 - **Node.js Version:** `22.x` (configured in `package.json` `engines`)
-- **Install Command:** `npm install --prefix ../..`
+- **Install Command:** `npm install --include=dev --prefix ../..`
 - **Build Command:** `npm run build`
 - **Output Directory:** *(Leave empty — serverless function `api/index.ts`)*
 
@@ -62,7 +62,7 @@ Verify after deploy: `GET https://<api-domain>/api/health` returns `"ok": true, 
 - **Framework Preset:** Vite
 - **Root Directory:** `apps/public`
 - **Node.js Version:** `22.x`
-- **Install Command:** `npm install --prefix ../..`
+- **Install Command:** `npm install --include=dev --prefix ../..`
 - **Build Command:** `npm run build`
 - **Output Directory:** `dist`
 
@@ -77,7 +77,7 @@ Verify after deploy: `GET https://<api-domain>/api/health` returns `"ok": true, 
 - **Framework Preset:** Vite
 - **Root Directory:** `apps/admin`
 - **Node.js Version:** `22.x`
-- **Install Command:** `npm install --prefix ../..`
+- **Install Command:** `npm install --include=dev --prefix ../..`
 - **Build Command:** `npm run build`
 - **Output Directory:** `dist`
 

@@ -4,7 +4,7 @@ import fs from 'node:fs';
 import crypto from 'node:crypto';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
-import { getDb } from '../db/schema.js';
+import { queryAll, queryOne, execute } from '../db/pg.js';
 import { requireAuth, requirePermission, writeAuditLog } from '../middleware/auth.js';
 
 const newId = (prefix: string) => `${prefix}_${crypto.randomUUID().slice(0, 8)}`;
@@ -43,22 +43,22 @@ function sanitizeExcelCell(val: unknown): string | number {
 function buildDateFilter(range: string, from?: string, to?: string, col = 'created_at'): { sql: string; label: string } {
   switch (range) {
     case 'today':
-      return { sql: `date(${col}) = date('now')`, label: 'Today' };
+      return { sql: `(${col}::timestamptz)::date = CURRENT_DATE`, label: 'Today' };
     case 'yesterday':
-      return { sql: `date(${col}) = date('now', '-1 day')`, label: 'Yesterday' };
+      return { sql: `(${col}::timestamptz)::date = CURRENT_DATE - INTERVAL '1 day'`, label: 'Yesterday' };
     case '7d':
-      return { sql: `datetime(${col}) >= datetime('now', '-7 days')`, label: 'Last 7 Days' };
+      return { sql: `(${col}::timestamptz) >= NOW() - INTERVAL '7 days'`, label: 'Last 7 Days' };
     case '30d':
-      return { sql: `datetime(${col}) >= datetime('now', '-30 days')`, label: 'Last 30 Days' };
+      return { sql: `(${col}::timestamptz) >= NOW() - INTERVAL '30 days'`, label: 'Last 30 Days' };
     case 'this_month':
-      return { sql: `strftime('%Y-%m', ${col}) = strftime('%Y-%m', 'now')`, label: 'This Month' };
+      return { sql: `to_char(${col}::timestamptz, 'YYYY-MM') = to_char(CURRENT_DATE, 'YYYY-MM')`, label: 'This Month' };
     case 'last_month':
-      return { sql: `strftime('%Y-%m', ${col}) = strftime('%Y-%m', date('now', 'start of month', '-1 day'))`, label: 'Last Month' };
+      return { sql: `to_char(${col}::timestamptz, 'YYYY-MM') = to_char(CURRENT_DATE - INTERVAL '1 month', 'YYYY-MM')`, label: 'Last Month' };
     case 'this_year':
-      return { sql: `strftime('%Y', ${col}) = strftime('%Y', 'now')`, label: 'This Year' };
+      return { sql: `to_char(${col}::timestamptz, 'YYYY') = to_char(CURRENT_DATE, 'YYYY')`, label: 'This Year' };
     case 'custom':
       if (from && to && /^\d{4}-\d{2}-\d{2}$/.test(from) && /^\d{4}-\d{2}-\d{2}$/.test(to)) {
-        return { sql: `date(${col}) BETWEEN '${from}' AND '${to}'`, label: `${from} to ${to}` };
+        return { sql: `(${col}::timestamptz)::date BETWEEN '${from}' AND '${to}'`, label: `${from} to ${to}` };
       }
       return { sql: '1=1', label: 'All Time' };
     default:
@@ -66,8 +66,7 @@ function buildDateFilter(range: string, from?: string, to?: string, col = 'creat
   }
 }
 
-function buildReportDataset(query: Record<string, any>, canViewClientPii: boolean) {
-  const db = getDb();
+async function buildReportDataset(query: Record<string, any>, canViewClientPii: boolean) {
   const range = String(query.range || '30d');
   const includeTests = String(query.includeTests || '0') === '1';
   const deviceFilter = String(query.device || 'all');
@@ -76,15 +75,14 @@ function buildReportDataset(query: Record<string, any>, canViewClientPii: boolea
   const to = String(query.to || '');
 
   const evDate = buildDateFilter(range, from, to, 'created_at');
+  const evAliasDate = buildDateFilter(range, from, to, 'a.created_at');
   const testCond = includeTests ? '1=1' : 'COALESCE(is_test, 0) = 0';
+  const aTestCond = includeTests ? '1=1' : 'COALESCE(a.is_test, 0) = 0';
+  const eTestCond = includeTests ? '1=1' : 'COALESCE(e.is_test, 0) = 0';
   const devCond = deviceFilter !== 'all' ? `device_category = '${deviceFilter.replace(/[^a-z]/gi, '')}'` : '1=1';
+  const aDevCond = deviceFilter !== 'all' ? `a.device_category = '${deviceFilter.replace(/[^a-z]/gi, '')}'` : '1=1';
   const evWhere = `${evDate.sql} AND ${testCond} AND ${devCond}`;
-
-  const totalPageViews = (db.prepare(`SELECT COUNT(*) as c FROM analytics_events WHERE event_type = 'page_view' AND ${evWhere}`).get() as any)?.c || 0;
-  const uniqueSessions = (db.prepare(`SELECT COUNT(DISTINCT COALESCE(session_id, id)) as c FROM analytics_events WHERE event_type = 'page_view' AND ${evWhere}`).get() as any)?.c || 0;
-  const uniqueVisitors = (db.prepare(`SELECT COUNT(DISTINCT COALESCE(session_id, device_category || '_' || path, id)) as c FROM analytics_events WHERE event_type = 'page_view' AND ${evWhere}`).get() as any)?.c || 0;
-  const pwaInstalls = (db.prepare(`SELECT COUNT(*) as c FROM analytics_events WHERE event_type = 'pwa_install' AND ${evWhere}`).get() as any)?.c || 0;
-  const demoStarts = (db.prepare(`SELECT COUNT(*) as c FROM analytics_events WHERE event_type = 'demo_play' AND ${evWhere}`).get() as any)?.c || 0;
+  const aEvWhere = `${evAliasDate.sql} AND ${aTestCond} AND ${aDevCond}`;
 
   const enqWhereParts = [evDate.sql, 'COALESCE(is_deleted, 0) = 0', testCond];
   if (statusFilter !== 'all') {
@@ -92,7 +90,64 @@ function buildReportDataset(query: Record<string, any>, canViewClientPii: boolea
   }
   const enqWhere = enqWhereParts.join(' AND ');
 
-  const enquiriesRaw = db.prepare(`SELECT * FROM enquiries WHERE ${enqWhere} ORDER BY created_at DESC LIMIT 2000`).all() as any[];
+  const [
+    pvRow,
+    sessRow,
+    visRow,
+    pwaRow,
+    demoRow,
+    enquiriesRaw,
+    dailyTrend,
+    topPages,
+    deviceBreakdown,
+    productPerf,
+    projectPerf,
+    crmPipeline,
+    servicesEnq,
+    auditLogs,
+    publishingHistory,
+    rawEvents,
+  ] = await Promise.all([
+    queryOne<any>(`SELECT COUNT(*)::int as c FROM analytics_events WHERE event_type = 'page_view' AND ${evWhere}`),
+    queryOne<any>(`SELECT COUNT(DISTINCT COALESCE(session_id, id))::int as c FROM analytics_events WHERE event_type = 'page_view' AND ${evWhere}`),
+    queryOne<any>(`SELECT COUNT(DISTINCT COALESCE(session_id, COALESCE(device_category,'') || '_' || path, id))::int as c FROM analytics_events WHERE event_type = 'page_view' AND ${evWhere}`),
+    queryOne<any>(`SELECT COUNT(*)::int as c FROM analytics_events WHERE event_type = 'pwa_install' AND ${evWhere}`),
+    queryOne<any>(`SELECT COUNT(*)::int as c FROM analytics_events WHERE event_type = 'demo_play' AND ${evWhere}`),
+    queryAll<any>(`SELECT * FROM enquiries WHERE ${enqWhere} ORDER BY created_at DESC LIMIT 2000`),
+    queryAll<any>(
+      `SELECT (created_at::timestamptz)::date::text as day,
+              SUM(CASE WHEN event_type = 'page_view' THEN 1 ELSE 0 END)::int as "pageViews",
+              COUNT(DISTINCT COALESCE(session_id, id))::int as sessions
+       FROM analytics_events WHERE ${evWhere} GROUP BY (created_at::timestamptz)::date ORDER BY day ASC LIMIT 90`
+    ),
+    queryAll<any>(`SELECT path, COUNT(*)::int as views, COUNT(DISTINCT COALESCE(session_id, id))::int as sessions FROM analytics_events WHERE event_type = 'page_view' AND ${evWhere} GROUP BY path ORDER BY views DESC LIMIT 30`),
+    queryAll<any>(`SELECT COALESCE(device_category, 'desktop') as device, COUNT(*)::int as count FROM analytics_events WHERE event_type = 'page_view' AND ${evWhere} GROUP BY device_category ORDER BY count DESC`),
+    queryAll<any>(
+      `SELECT p.name, p.slug, p.category,
+              (SELECT COUNT(*)::int FROM analytics_events a WHERE a.event_type = 'page_view' AND (a.entity_slug = p.slug OR a.path LIKE '%' || p.slug || '%') AND ${aEvWhere}) as views,
+              (SELECT COUNT(*)::int FROM analytics_events a WHERE a.event_type = 'demo_play' AND (a.entity_slug = p.slug OR a.path LIKE '%' || p.slug || '%') AND ${aEvWhere}) as demos,
+              (SELECT COUNT(*)::int FROM enquiries e WHERE e.related_slug = p.slug AND COALESCE(e.is_deleted, 0) = 0 AND ${eTestCond}) as enquiries
+       FROM products p WHERE p.is_deleted = 0 ORDER BY views DESC`
+    ),
+    queryAll<any>(
+      `SELECT pr.name, pr.slug, pr.category, pr.status_label as status,
+              (SELECT COUNT(*)::int FROM analytics_events a WHERE a.event_type = 'page_view' AND (a.entity_slug = pr.slug OR a.path LIKE '%' || pr.slug || '%') AND ${aEvWhere}) as views,
+              (SELECT COUNT(*)::int FROM enquiries e WHERE e.related_slug = pr.slug AND COALESCE(e.is_deleted, 0) = 0 AND ${eTestCond}) as enquiries
+       FROM projects pr WHERE pr.is_deleted = 0 ORDER BY views DESC`
+    ),
+    queryAll<any>(`SELECT lead_status as stage, COUNT(*)::int as count FROM enquiries WHERE COALESCE(is_deleted, 0) = 0 AND ${testCond} GROUP BY lead_status ORDER BY count DESC`),
+    queryAll<any>(`SELECT service, COUNT(*)::int as count FROM enquiries WHERE COALESCE(is_deleted, 0) = 0 AND ${testCond} GROUP BY service ORDER BY count DESC`),
+    queryAll<any>(`SELECT created_at, actor_email, action, entity_type, entity_id FROM audit_logs ORDER BY created_at DESC LIMIT 200`),
+    queryAll<any>(`SELECT v.created_at, p.title as "pageTitle", p.slug, v.version_number, v.status, v.created_by FROM page_revisions v LEFT JOIN pages p ON p.id = v.page_id ORDER BY v.created_at DESC LIMIT 100`),
+    queryAll<any>(`SELECT created_at, event_type, path, device_category, session_id FROM analytics_events WHERE ${evWhere} ORDER BY created_at DESC LIMIT 500`),
+  ]);
+
+  const totalPageViews = pvRow?.c || 0;
+  const uniqueSessions = sessRow?.c || 0;
+  const uniqueVisitors = visRow?.c || 0;
+  const pwaInstalls = pwaRow?.c || 0;
+  const demoStarts = demoRow?.c || 0;
+
   const enquiries = enquiriesRaw.map((e) => ({
     id: e.id,
     type: e.enquiry_type,
@@ -106,62 +161,6 @@ function buildReportDataset(query: Record<string, any>, canViewClientPii: boolea
     sourcePage: e.source_page || '/contact',
     createdAt: e.created_at,
   }));
-
-  const dailyTrend = db
-    .prepare(
-      `SELECT date(created_at) as day,
-              SUM(CASE WHEN event_type = 'page_view' THEN 1 ELSE 0 END) as pageViews,
-              COUNT(DISTINCT COALESCE(session_id, id)) as sessions
-       FROM analytics_events WHERE ${evWhere} GROUP BY date(created_at) ORDER BY day ASC LIMIT 90`
-    )
-    .all() as any[];
-
-  const topPages = db
-    .prepare(`SELECT path, COUNT(*) as views, COUNT(DISTINCT COALESCE(session_id, id)) as sessions FROM analytics_events WHERE event_type = 'page_view' AND ${evWhere} GROUP BY path ORDER BY views DESC LIMIT 30`)
-    .all() as any[];
-
-  const deviceBreakdown = db
-    .prepare(`SELECT COALESCE(device_category, 'desktop') as device, COUNT(*) as count FROM analytics_events WHERE event_type = 'page_view' AND ${evWhere} GROUP BY device_category ORDER BY count DESC`)
-    .all() as any[];
-
-  const productPerf = db
-    .prepare(
-      `SELECT p.name, p.slug, p.category,
-              (SELECT COUNT(*) FROM analytics_events a WHERE a.event_type = 'page_view' AND (a.entity_slug = p.slug OR a.path LIKE '%' || p.slug || '%') AND ${evWhere}) as views,
-              (SELECT COUNT(*) FROM analytics_events a WHERE a.event_type = 'demo_play' AND (a.entity_slug = p.slug OR a.path LIKE '%' || p.slug || '%') AND ${evWhere}) as demos,
-              (SELECT COUNT(*) FROM enquiries e WHERE e.related_slug = p.slug AND COALESCE(e.is_deleted, 0) = 0 AND ${testCond}) as enquiries
-       FROM products p WHERE p.is_deleted = 0 ORDER BY views DESC`
-    )
-    .all() as any[];
-
-  const projectPerf = db
-    .prepare(
-      `SELECT pr.name, pr.slug, pr.category, pr.status_label as status,
-              (SELECT COUNT(*) FROM analytics_events a WHERE a.event_type = 'page_view' AND (a.entity_slug = pr.slug OR a.path LIKE '%' || pr.slug || '%') AND ${evWhere}) as views,
-              (SELECT COUNT(*) FROM enquiries e WHERE e.related_slug = pr.slug AND COALESCE(e.is_deleted, 0) = 0 AND ${testCond}) as enquiries
-       FROM projects pr WHERE pr.is_deleted = 0 ORDER BY views DESC`
-    )
-    .all() as any[];
-
-  const crmPipeline = db
-    .prepare(`SELECT lead_status as stage, COUNT(*) as count FROM enquiries WHERE COALESCE(is_deleted, 0) = 0 AND ${testCond} GROUP BY lead_status ORDER BY count DESC`)
-    .all() as any[];
-
-  const servicesEnq = db
-    .prepare(`SELECT service, COUNT(*) as count FROM enquiries WHERE COALESCE(is_deleted, 0) = 0 AND ${testCond} GROUP BY service ORDER BY count DESC`)
-    .all() as any[];
-
-  const auditLogs = db
-    .prepare(`SELECT created_at, actor_email, action, entity_type, entity_id FROM audit_logs ORDER BY created_at DESC LIMIT 200`)
-    .all() as any[];
-
-  const publishingHistory = db
-    .prepare(`SELECT v.created_at, p.title as pageTitle, p.slug, v.version_number, v.status, v.created_by FROM page_revisions v LEFT JOIN pages p ON p.id = v.page_id ORDER BY v.created_at DESC LIMIT 100`)
-    .all() as any[];
-
-  const rawEvents = db
-    .prepare(`SELECT created_at, event_type, path, device_category, session_id FROM analytics_events WHERE ${evWhere} ORDER BY created_at DESC LIMIT 500`)
-    .all() as any[];
 
   return {
     periodLabel: evDate.label,
@@ -190,22 +189,21 @@ function buildReportDataset(query: Record<string, any>, canViewClientPii: boolea
   };
 }
 
-reportsRouter.get('/meta', (_req, res) => {
-  const db = getDb();
-  const history = db.prepare(`SELECT * FROM report_history ORDER BY created_at DESC LIMIT 40`).all();
+reportsRouter.get('/meta', async (_req, res) => {
+  const history = await queryAll(`SELECT * FROM report_history ORDER BY created_at DESC LIMIT 40`);
   res.json({ ok: true, reportTypes: REPORT_TYPES, history });
 });
 
-reportsRouter.get('/preview', (req, res) => {
+reportsRouter.get('/preview', async (req, res) => {
   const canViewPii = (req.user!.roles || []).some((r) => ['super_admin', 'lead_manager'].includes(r));
-  const data = buildReportDataset(req.query, canViewPii);
+  const data = await buildReportDataset(req.query, canViewPii);
   res.json({ ok: true, data });
 });
 
 reportsRouter.post('/generate/xlsx', requirePermission('export'), async (req, res) => {
   const { reportType = 'management-summary', filters = {}, includeSections = {} } = req.body || {};
   const canViewPii = (req.user!.roles || []).some((r) => ['super_admin', 'lead_manager'].includes(r));
-  const data = buildReportDataset(filters, canViewPii);
+  const data = await buildReportDataset(filters, canViewPii);
   const reportId = newId('RPT');
   const title = REPORT_TYPES.find((r) => r.id === reportType)?.label || 'ZENTRO Portfolio Report';
 
@@ -308,10 +306,11 @@ reportsRouter.post('/generate/xlsx', requirePermission('export'), async (req, re
   styleSheet(rawWs, ['Timestamp', 'Event Type', 'Path', 'Device', 'Session ID'], data.rawEvents.map((r) => [r.created_at, r.event_type, r.path, r.device_category, r.session_id || '-']));
 
   const totalRows = data.enquiries.length + data.dailyTrend.length + data.productPerf.length + data.projectPerf.length;
-  getDb()
-    .prepare(`INSERT INTO report_history (id, report_type, format, filters_json, generated_by, row_count) VALUES (?, ?, 'xlsx', ?, ?, ?)`)
-    .run(reportId, reportType, JSON.stringify(filters), req.user!.email, totalRows);
-  writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'report_exported_xlsx', entityType: 'report', entityId: reportId, details: { reportType } });
+  await execute(
+    `INSERT INTO report_history (id, report_type, format, filters_json, generated_by, row_count) VALUES (?, ?, 'xlsx', ?, ?, ?)`,
+    [reportId, reportType, JSON.stringify(filters), req.user!.email, totalRows]
+  );
+  await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'report_exported_xlsx', entityType: 'report', entityId: reportId, details: { reportType } });
 
   res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
   res.setHeader('Content-Disposition', `attachment; filename="ZENTRO_${reportType}_${reportId}.xlsx"`);
@@ -319,10 +318,10 @@ reportsRouter.post('/generate/xlsx', requirePermission('export'), async (req, re
   res.end();
 });
 
-reportsRouter.post('/generate/pdf', requirePermission('export'), (req, res) => {
+reportsRouter.post('/generate/pdf', requirePermission('export'), async (req, res) => {
   const { reportType = 'management-summary', orientation = 'portrait', filters = {} } = req.body || {};
   const canViewPii = (req.user!.roles || []).some((r) => ['super_admin', 'lead_manager'].includes(r));
-  const data = buildReportDataset(filters, canViewPii);
+  const data = await buildReportDataset(filters, canViewPii);
   const reportId = newId('RPT');
   const title = REPORT_TYPES.find((r) => r.id === reportType)?.label || 'ZENTRO Portfolio Report';
 
@@ -459,10 +458,11 @@ reportsRouter.post('/generate/pdf', requirePermission('export'), (req, res) => {
     );
   }
 
-  getDb()
-    .prepare(`INSERT INTO report_history (id, report_type, format, filters_json, generated_by, row_count) VALUES (?, ?, 'pdf', ?, ?, ?)`)
-    .run(reportId, reportType, JSON.stringify(filters), req.user!.email, data.enquiries.length + data.productPerf.length);
-  writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'report_exported_pdf', entityType: 'report', entityId: reportId, details: { reportType } });
+  await execute(
+    `INSERT INTO report_history (id, report_type, format, filters_json, generated_by, row_count) VALUES (?, ?, 'pdf', ?, ?, ?)`,
+    [reportId, reportType, JSON.stringify(filters), req.user!.email, data.enquiries.length + data.productPerf.length]
+  );
+  await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'report_exported_pdf', entityType: 'report', entityId: reportId, details: { reportType } });
 
   doc.end();
 });

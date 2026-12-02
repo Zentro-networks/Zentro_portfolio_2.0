@@ -16,13 +16,12 @@ Repository: `https://github.com/Zentro-networks/Zentro_portfolio_2.0.git` (`main
 
 ---
 
-## Step 1 — Persistent Storage & Database (Supabase)
+## Step 1 — Persistent Storage & PostgreSQL Database (Supabase)
 
-In your Supabase project dashboard → **Storage**:
-1. Create a **Public** bucket named `zentro-media` (stores all Admin-uploaded images & Demo Theatre videos permanently).
-2. Create a **Private** bucket named `zentro-db` (stores persistent SQLite snapshots hydrated on Vercel cold start and synced after writes).
-3. Copy your `Project URL` (`SUPABASE_URL`) and `service_role` key (`SUPABASE_SERVICE_ROLE_KEY`) from **Project Settings → API** (server-side only, never expose to `apps/public` or `apps/admin`).
-4. *(Optional PostgreSQL Migration)*: `supabase/migrations/0001_initial_schema.sql` is also included if you connect external PostgreSQL tooling.
+- **PostgreSQL Database (`DATABASE_URL`):** Connect `apps/api` directly to Supabase PostgreSQL (`supabase/migrations/0002_zentro_pg_schema.sql` with Row-Level Security enabled on all 30 tables). For Vercel IPv4 serverless compatibility, use the **Transaction/Session Pooler** connection string from **Supabase Dashboard → Connect → Transaction pooler** (`postgresql://postgres.<ref>:<password>@aws-*.pooler.supabase.com:6543/postgres`).
+- **Storage Buckets:**
+  1. `zentro-media` (**Public**): Stores logos, product images, project screenshots, and Demo Theatre videos permanently (large videos > 4MB use signed direct-to-storage uploads).
+  2. `zentro-private` (**Private**): Stores confidential backups and exports accessed only via time-limited signed URLs.
 
 ---
 
@@ -38,6 +37,7 @@ In your Supabase project dashboard → **Storage**:
 
 **Environment Variables (`zentro-portfolio-api`):**
 - `NODE_ENV` = `production`
+- `DATABASE_URL` = *(your Supabase PostgreSQL connection string — use Transaction Pooler URL on Vercel)*
 - `JWT_SECRET` = *(strong random 64-char secret)*
 - `PUBLIC_APP_URL` = `https://zentro-portfolio-public.vercel.app` *(or your custom public domain)*
 - `ADMIN_APP_URL` = `https://zentro-portfolio-admin.vercel.app` *(or your custom admin domain)*
@@ -45,12 +45,12 @@ In your Supabase project dashboard → **Storage**:
 - `SUPABASE_URL` = `https://<your-project>.supabase.co`
 - `SUPABASE_SERVICE_ROLE_KEY` = `<your-supabase-service-role-key>`
 - `SUPABASE_MEDIA_BUCKET` = `zentro-media`
-- `SUPABASE_DB_BUCKET` = `zentro-db`
+- `SUPABASE_PRIVATE_BUCKET` = `zentro-private`
 - `CONTACT_EMAIL_TO` = `zentronetworks@gmail.com`
 - `CONTACT_EMAIL_FROM` = `Zentro Networks <onboarding@resend.dev>`
 - `RESEND_API_KEY` = *(your Resend API key, if using transactional email)*
 - `WHATSAPP_NUMBERS` = `916381337271`
-- `CRON_SECRET` = *(strong random secret)*
+- `SEED_SUPERADMIN_PASSWORD`, `SEED_EDITOR_PASSWORD`, `SEED_PUBLISHER_PASSWORD`, `SEED_LEADS_PASSWORD` *(optional for fresh DB)*
 
 Verify after deploy: `GET https://<api-domain>/api/health` returns `"ok": true, "runtime": "vercel-serverless"`.
 

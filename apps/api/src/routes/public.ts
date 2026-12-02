@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { getDb } from '../db/schema.js';
+import { queryAll, queryOne, execute } from '../db/pg.js';
 import { EnquiryPayloadSchema } from '@zentro/schemas';
 import { newId } from '../utils/crypto.js';
 
@@ -21,12 +21,8 @@ function parseJson<T>(raw: unknown, fallback: T): T {
   }
 }
 
-function loadSettingsMap(): Record<string, any> {
-  const db = getDb();
-  const rows = db.prepare(`SELECT key, value_json FROM system_settings`).all() as Array<{
-    key: string;
-    value_json: string;
-  }>;
+async function loadSettingsMap(): Promise<Record<string, any>> {
+  const rows = await queryAll<{ key: string; value_json: string }>(`SELECT key, value_json FROM system_settings`);
   const out: Record<string, any> = {};
   for (const r of rows) {
     out[r.key] = parseJson(r.value_json, {});
@@ -34,57 +30,51 @@ function loadSettingsMap(): Record<string, any> {
   return out;
 }
 
-function hydrateProduct(row: any) {
-  const db = getDb();
-  const roles = db
-    .prepare(`SELECT * FROM product_roles WHERE product_id = ? ORDER BY sort_order ASC`)
-    .all(row.id)
-    .map((r: any) => ({
-      id: r.role_key,
-      badge: r.badge,
-      title: r.title,
-      subtitle: r.subtitle,
-      description: r.description,
-      capabilities: parseJson(r.capabilities_json, []),
-    }));
+async function hydrateProduct(row: any) {
+  const [roleRows, modRows, wfRows, demoRows] = await Promise.all([
+    queryAll<any>(`SELECT * FROM product_roles WHERE product_id = ? ORDER BY sort_order ASC`, [row.id]),
+    queryAll<any>(`SELECT * FROM product_modules WHERE product_id = ? ORDER BY sort_order ASC`, [row.id]),
+    queryAll<any>(`SELECT * FROM product_workflows WHERE product_id = ? ORDER BY sort_order ASC`, [row.id]),
+    queryAll<any>(`SELECT * FROM product_demonstrations WHERE product_id = ? AND status = 'published' ORDER BY sort_order ASC`, [row.id]),
+  ]);
 
-  const modules = db
-    .prepare(`SELECT * FROM product_modules WHERE product_id = ? ORDER BY sort_order ASC`)
-    .all(row.id)
-    .map((m: any) => ({
-      id: m.module_key,
-      icon: m.icon,
-      name: m.name,
-      summary: m.summary,
-      capabilities: parseJson(m.capabilities_json, []),
-      interaction: m.interaction,
-      solves: m.solves,
-      value: m.value_prop,
-      previewImage: m.preview_image,
-    }));
+  const roles = roleRows.map((r: any) => ({
+    id: r.role_key,
+    badge: r.badge,
+    title: r.title,
+    subtitle: r.subtitle,
+    description: r.description,
+    capabilities: parseJson(r.capabilities_json, []),
+  }));
 
-  const workflow = db
-    .prepare(`SELECT * FROM product_workflows WHERE product_id = ? ORDER BY sort_order ASC`)
-    .all(row.id)
-    .map((w: any) => ({
-      step: w.step_number,
-      title: w.title,
-      description: w.description,
-      outcome: w.outcome,
-    }));
+  const modules = modRows.map((m: any) => ({
+    id: m.module_key,
+    icon: m.icon,
+    name: m.name,
+    summary: m.summary,
+    capabilities: parseJson(m.capabilities_json, []),
+    interaction: m.interaction,
+    solves: m.solves,
+    value: m.value_prop,
+    previewImage: m.preview_image,
+  }));
 
-  const demos = db
-    .prepare(`SELECT * FROM product_demonstrations WHERE product_id = ? AND status = 'published' ORDER BY sort_order ASC`)
-    .all(row.id)
-    .map((d: any) => {
-      const chapters = db
-        .prepare(`SELECT * FROM demo_chapters WHERE demo_id = ? ORDER BY sort_order ASC`)
-        .all(d.id);
-      const hotspots = db
-        .prepare(`SELECT * FROM demo_hotspots WHERE demo_id = ?`)
-        .all(d.id);
+  const workflow = wfRows.map((w: any) => ({
+    step: w.step_number,
+    title: w.title,
+    description: w.description,
+    outcome: w.outcome,
+  }));
+
+  const demos = await Promise.all(
+    demoRows.map(async (d: any) => {
+      const [chapters, hotspots] = await Promise.all([
+        queryAll<any>(`SELECT * FROM demo_chapters WHERE demo_id = ? ORDER BY sort_order ASC`, [d.id]),
+        queryAll<any>(`SELECT * FROM demo_hotspots WHERE demo_id = ?`, [d.id]),
+      ]);
       return { ...d, chapters, hotspots };
-    });
+    })
+  );
 
   return {
     id: row.id,
@@ -153,50 +143,39 @@ function hydrateProject(p: any) {
   };
 }
 
-publicRouter.get('/bootstrap', (_req, res) => {
-  const db = getDb();
-  const settings = loadSettingsMap();
-
-  const homePage = db
-    .prepare(
+publicRouter.get('/bootstrap', async (_req, res) => {
+  const [settings, homePage, customPages, svcRows, technologies, team, prodRows, projRows] = await Promise.all([
+    loadSettingsMap(),
+    queryOne<any>(
       `SELECT p.*, r.content_json FROM pages p
        JOIN page_revisions r ON r.id = p.published_revision_id
        WHERE p.slug = 'home' AND p.status = 'published' AND p.is_deleted = 0`
-    )
-    .get() as any;
-
-  const customPages = db
-    .prepare(
+    ),
+    queryAll<any>(
       `SELECT id, slug, title, description, nav_placement FROM pages
        WHERE is_system = 0 AND status = 'published' AND is_deleted = 0
        ORDER BY created_at DESC`
-    )
-    .all();
+    ),
+    queryAll<any>(`SELECT * FROM services WHERE publish_status = 'published' AND is_deleted = 0 ORDER BY sort_order ASC`),
+    queryAll<any>(`SELECT * FROM technologies ORDER BY sort_order ASC`),
+    queryAll<any>(`SELECT * FROM team_members WHERE publish_status = 'published' ORDER BY sort_order ASC`),
+    queryAll<any>(`SELECT * FROM products WHERE status = 'published' AND is_deleted = 0 ORDER BY sort_order ASC`),
+    queryAll<any>(`SELECT * FROM projects WHERE publish_status = 'published' AND is_deleted = 0 ORDER BY sort_order ASC`),
+  ]);
 
-  const services = db
-    .prepare(`SELECT * FROM services WHERE publish_status = 'published' AND is_deleted = 0 ORDER BY sort_order ASC`)
-    .all()
-    .map((s: any) => ({
-      id: s.id,
-      slug: s.slug,
-      icon: s.icon,
-      name: s.name,
-      shortDescription: s.short_description,
-      fullDescription: s.full_description,
-      deliverables: parseJson(s.deliverables_json, []),
-      technologies: parseJson(s.technologies_json, []),
-    }));
+  const services = svcRows.map((s: any) => ({
+    id: s.id,
+    slug: s.slug,
+    icon: s.icon,
+    name: s.name,
+    shortDescription: s.short_description,
+    fullDescription: s.full_description,
+    deliverables: parseJson(s.deliverables_json, []),
+    technologies: parseJson(s.technologies_json, []),
+  }));
 
-  const technologies = db.prepare(`SELECT * FROM technologies ORDER BY sort_order ASC`).all();
-  const team = db.prepare(`SELECT * FROM team_members WHERE publish_status = 'published' ORDER BY sort_order ASC`).all();
-  const products = db
-    .prepare(`SELECT * FROM products WHERE status = 'published' AND is_deleted = 0 ORDER BY sort_order ASC`)
-    .all()
-    .map(hydrateProduct);
-  const projects = db
-    .prepare(`SELECT * FROM projects WHERE publish_status = 'published' AND is_deleted = 0 ORDER BY sort_order ASC`)
-    .all()
-    .map(hydrateProject);
+  const products = await Promise.all(prodRows.map(hydrateProduct));
+  const projects = projRows.map(hydrateProject);
 
   res.json({
     ok: true,
@@ -211,16 +190,14 @@ publicRouter.get('/bootstrap', (_req, res) => {
   });
 });
 
-publicRouter.get('/pages/:slug', (req, res) => {
-  const db = getDb();
-  const row = db
-    .prepare(
-      `SELECT p.id, p.slug, p.title, p.description, p.nav_placement, r.content_json
-       FROM pages p
-       JOIN page_revisions r ON r.id = p.published_revision_id
-       WHERE p.slug = ? AND p.status = 'published' AND p.is_deleted = 0`
-    )
-    .get(req.params.slug) as any;
+publicRouter.get('/pages/:slug', async (req, res) => {
+  const row = await queryOne<any>(
+    `SELECT p.id, p.slug, p.title, p.description, p.nav_placement, r.content_json
+     FROM pages p
+     JOIN page_revisions r ON r.id = p.published_revision_id
+     WHERE p.slug = ? AND p.status = 'published' AND p.is_deleted = 0`,
+    [req.params.slug]
+  );
 
   if (!row) {
     res.status(404).json({ ok: false, error: 'Page not found' });
@@ -239,41 +216,34 @@ publicRouter.get('/pages/:slug', (req, res) => {
   });
 });
 
-publicRouter.get('/products', (_req, res) => {
-  const db = getDb();
-  const products = db
-    .prepare(`SELECT * FROM products WHERE status = 'published' AND is_deleted = 0 ORDER BY sort_order ASC`)
-    .all()
-    .map(hydrateProduct);
+publicRouter.get('/products', async (_req, res) => {
+  const rows = await queryAll<any>(`SELECT * FROM products WHERE status = 'published' AND is_deleted = 0 ORDER BY sort_order ASC`);
+  const products = await Promise.all(rows.map(hydrateProduct));
   res.json({ ok: true, products });
 });
 
-publicRouter.get('/products/:slug', (req, res) => {
-  const db = getDb();
-  const row = db
-    .prepare(`SELECT * FROM products WHERE slug = ? AND status = 'published' AND is_deleted = 0`)
-    .get(req.params.slug);
+publicRouter.get('/products/:slug', async (req, res) => {
+  const row = await queryOne<any>(
+    `SELECT * FROM products WHERE slug = ? AND status = 'published' AND is_deleted = 0`,
+    [req.params.slug]
+  );
   if (!row) {
     res.status(404).json({ ok: false, error: 'Product not found' });
     return;
   }
-  res.json({ ok: true, product: hydrateProduct(row) });
+  res.json({ ok: true, product: await hydrateProduct(row) });
 });
 
-publicRouter.get('/projects', (_req, res) => {
-  const db = getDb();
-  const projects = db
-    .prepare(`SELECT * FROM projects WHERE publish_status = 'published' AND is_deleted = 0 ORDER BY sort_order ASC`)
-    .all()
-    .map(hydrateProject);
-  res.json({ ok: true, projects });
+publicRouter.get('/projects', async (_req, res) => {
+  const rows = await queryAll<any>(`SELECT * FROM projects WHERE publish_status = 'published' AND is_deleted = 0 ORDER BY sort_order ASC`);
+  res.json({ ok: true, projects: rows.map(hydrateProject) });
 });
 
-publicRouter.get('/projects/:slug', (req, res) => {
-  const db = getDb();
-  const row = db
-    .prepare(`SELECT * FROM projects WHERE slug = ? AND publish_status = 'published' AND is_deleted = 0`)
-    .get(req.params.slug);
+publicRouter.get('/projects/:slug', async (req, res) => {
+  const row = await queryOne<any>(
+    `SELECT * FROM projects WHERE slug = ? AND publish_status = 'published' AND is_deleted = 0`,
+    [req.params.slug]
+  );
   if (!row) {
     res.status(404).json({ ok: false, error: 'Project not found' });
     return;
@@ -281,35 +251,32 @@ publicRouter.get('/projects/:slug', (req, res) => {
   res.json({ ok: true, project: hydrateProject(row) });
 });
 
-publicRouter.get('/search', (req, res) => {
+publicRouter.get('/search', async (req, res) => {
   const q = String(req.query.q || '').trim().toLowerCase();
   if (!q) {
     res.json({ ok: true, results: [] });
     return;
   }
-  const db = getDb();
   const like = `%${q}%`;
-  const products = db
-    .prepare(`SELECT slug, name, category, short_summary FROM products WHERE status = 'published' AND is_deleted = 0 AND (lower(name) LIKE ? OR lower(short_summary) LIKE ?)`)
-    .all(like, like)
-    .map((p: any) => ({ type: 'product', title: p.name, subtitle: p.category, url: `/products/${p.slug}` }));
-  const projects = db
-    .prepare(`SELECT slug, name, category FROM projects WHERE publish_status = 'published' AND is_deleted = 0 AND (lower(name) LIKE ? OR lower(description) LIKE ?)`)
-    .all(like, like)
-    .map((p: any) => ({ type: 'project', title: p.name, subtitle: p.category, url: `/projects/${p.slug}` }));
-  const services = db
-    .prepare(`SELECT slug, name, short_description FROM services WHERE publish_status = 'published' AND is_deleted = 0 AND (lower(name) LIKE ? OR lower(short_description) LIKE ?)`)
-    .all(like, like)
-    .map((s: any) => ({ type: 'service', title: s.name, subtitle: s.short_description, url: `/services#${s.slug}` }));
-  const pages = db
-    .prepare(`SELECT slug, title, description FROM pages WHERE status = 'published' AND is_deleted = 0 AND is_system = 0 AND (lower(title) LIKE ? OR lower(description) LIKE ?)`)
-    .all(like, like)
-    .map((p: any) => ({ type: 'page', title: p.title, subtitle: p.description, url: `/p/${p.slug}` }));
+  const [prodRows, projRows, svcRows, pageRows] = await Promise.all([
+    queryAll<any>(`SELECT slug, name, category, short_summary FROM products WHERE status = 'published' AND is_deleted = 0 AND (lower(name) LIKE ? OR lower(short_summary) LIKE ?)`, [like, like]),
+    queryAll<any>(`SELECT slug, name, category FROM projects WHERE publish_status = 'published' AND is_deleted = 0 AND (lower(name) LIKE ? OR lower(description) LIKE ?)`, [like, like]),
+    queryAll<any>(`SELECT slug, name, short_description FROM services WHERE publish_status = 'published' AND is_deleted = 0 AND (lower(name) LIKE ? OR lower(short_description) LIKE ?)`, [like, like]),
+    queryAll<any>(`SELECT slug, title, description FROM pages WHERE status = 'published' AND is_deleted = 0 AND is_system = 0 AND (lower(title) LIKE ? OR lower(description) LIKE ?)`, [like, like]),
+  ]);
 
-  res.json({ ok: true, results: [...products, ...projects, ...services, ...pages] });
+  res.json({
+    ok: true,
+    results: [
+      ...prodRows.map((p: any) => ({ type: 'product', title: p.name, subtitle: p.category, url: `/products/${p.slug}` })),
+      ...projRows.map((p: any) => ({ type: 'project', title: p.name, subtitle: p.category, url: `/projects/${p.slug}` })),
+      ...svcRows.map((s: any) => ({ type: 'service', title: s.name, subtitle: s.short_description, url: `/services#${s.slug}` })),
+      ...pageRows.map((p: any) => ({ type: 'page', title: p.title, subtitle: p.description, url: `/p/${p.slug}` })),
+    ],
+  });
 });
 
-publicRouter.post('/analytics', (req, res) => {
+publicRouter.post('/analytics', async (req, res) => {
   const { eventType, path: pagePath, entitySlug, deviceCategory, referrer, metadata, sessionId, isTest } = req.body || {};
   if (!eventType || !pagePath) {
     res.status(400).json({ ok: false });
@@ -317,20 +284,20 @@ publicRouter.post('/analytics', (req, res) => {
   }
   const ua = String(req.headers['user-agent'] || '').toLowerCase();
   const flaggedTest = Boolean(isTest) || ua.includes('playwright') || ua.includes('headless');
-  const db = getDb();
-  db.prepare(
+  await execute(
     `INSERT INTO analytics_events (id, event_type, path, entity_slug, device_category, referrer, metadata_json, session_id, is_test)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    newId('evt'),
-    String(eventType).slice(0, 60),
-    String(pagePath).slice(0, 200),
-    entitySlug ? String(entitySlug).slice(0, 120) : null,
-    deviceCategory ? String(deviceCategory).slice(0, 30) : 'desktop',
-    referrer ? String(referrer).slice(0, 200) : null,
-    JSON.stringify(metadata || {}),
-    sessionId ? String(sessionId).slice(0, 80) : null,
-    flaggedTest ? 1 : 0
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      newId('evt'),
+      String(eventType).slice(0, 60),
+      String(pagePath).slice(0, 200),
+      entitySlug ? String(entitySlug).slice(0, 120) : null,
+      deviceCategory ? String(deviceCategory).slice(0, 30) : 'desktop',
+      referrer ? String(referrer).slice(0, 200) : null,
+      JSON.stringify(metadata || {}),
+      sessionId ? String(sessionId).slice(0, 80) : null,
+      flaggedTest ? 1 : 0,
+    ]
   );
   res.json({ ok: true });
 });
@@ -430,8 +397,7 @@ publicRouter.post('/contact', async (req, res) => {
     emailStatus = 'not_configured';
   }
 
-  // Persist durably in database so customer enquiry is NEVER lost
-  const db = getDb();
+  // Persist durably in PostgreSQL so customer enquiry is NEVER lost
   const id = newId('enq');
   const sourcePage = String((req.body as any)?.sourcePage || req.headers.referer || '/contact').slice(0, 200);
   const ua = String(req.headers['user-agent'] || '').toLowerCase();
@@ -440,31 +406,32 @@ publicRouter.post('/contact', async (req, res) => {
     { at: new Date().toISOString(), actor: 'Visitor', action: `Submitted ${d.enquiryType} enquiry from ${sourcePage}` },
   ]);
 
-  db.prepare(
+  await execute(
     `INSERT INTO enquiries (
       id, enquiry_type, related_slug, name, email, phone, company, service, budget, message,
       preferred_date, preferred_time, lead_status, email_status, email_error, whatsapp_url,
       source_page, is_read, communication_history_json, is_test
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'New', ?, ?, ?, ?, 0, ?, ?)`
-  ).run(
-    id,
-    d.enquiryType,
-    d.relatedSlug || null,
-    d.name,
-    d.email,
-    d.phone || null,
-    d.company || null,
-    d.service,
-    d.budget || null,
-    d.message,
-    d.preferredDate || null,
-    d.preferredTime || null,
-    emailStatus,
-    emailError,
-    whatsappUrls[0] || null,
-    sourcePage,
-    initHistory,
-    isTest
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'New', ?, ?, ?, ?, 0, ?, ?)`,
+    [
+      id,
+      d.enquiryType,
+      d.relatedSlug || null,
+      d.name,
+      d.email,
+      d.phone || null,
+      d.company || null,
+      d.service,
+      d.budget || null,
+      d.message,
+      d.preferredDate || null,
+      d.preferredTime || null,
+      emailStatus,
+      emailError,
+      whatsappUrls[0] || null,
+      sourcePage,
+      initHistory,
+      isTest,
+    ]
   );
 
   recentSent.set(fp, now);

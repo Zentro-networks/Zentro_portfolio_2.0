@@ -42,10 +42,40 @@ export const MediaPicker: React.FC<MediaPickerProps> = ({
     setErr('');
     setUploading(true);
     try {
+      const folderName = accept === 'video' ? 'videos' : 'uploads';
+      const catName = file.type.startsWith('video/') ? 'video' : 'image';
+      // Direct-to-Supabase Storage signed upload for large files (> 4MB) to avoid Vercel serverless payload limits
+      if (file.size > 4 * 1024 * 1024) {
+        try {
+          const signed = await apiFetch('/api/admin/media/signed-upload', {
+            method: 'POST',
+            body: JSON.stringify({
+              filename: file.name,
+              folder: folderName,
+              category: catName,
+              mimeType: file.type || 'application/octet-stream',
+              sizeBytes: file.size,
+            }),
+          });
+          const putRes = await fetch(signed.signedUrl, {
+            method: 'PUT',
+            headers: { 'Content-Type': file.type || 'application/octet-stream' },
+            body: file,
+          });
+          if (!putRes.ok) throw new Error('Direct cloud upload failed.');
+          qc.invalidateQueries({ queryKey: ['admin-media'] });
+          onChange(signed.publicUrl);
+          setOpen(false);
+          return;
+        } catch {
+          // Fall back to standard multipart upload if signed upload is unavailable
+        }
+      }
+
       const fd = new FormData();
       fd.append('file', file);
-      fd.append('folder', accept === 'video' ? 'videos' : 'uploads');
-      fd.append('category', file.type.startsWith('video/') ? 'video' : 'image');
+      fd.append('folder', folderName);
+      fd.append('category', catName);
       const res = await apiFetch('/api/admin/media/upload', { method: 'POST', body: fd });
       qc.invalidateQueries({ queryKey: ['admin-media'] });
       onChange(res.url);

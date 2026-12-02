@@ -1,7 +1,7 @@
 import path from 'node:path';
 import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { getDb } from './schema.js';
+import { initPgSchema, queryOne, execute } from './schema.js';
 import { hashPassword } from '../utils/crypto.js';
 import { computeContentHash, slugify } from '@zentro/utilities';
 
@@ -131,11 +131,37 @@ const PRODUCT_ENRICHMENTS: Record<string, any> = {
 };
 
 export async function runSeed(forceRefresh = false): Promise<void> {
-  const db = getDb();
+  await initPgSchema();
+  if (!forceRefresh) {
+    const existing = await queryOne<{ c: number }>(`SELECT COUNT(*)::int AS c FROM products`);
+    if ((existing?.c || 0) >= 2) {
+      return;
+    }
+  }
+
+  // Provide an async-queued PostgreSQL compatibility wrapper for initial fresh-DB seeding
+  const pending: Promise<any>[] = [];
+  const db = {
+    prepare(sql: string) {
+      const normalized = sql.trim().startsWith('INSERT OR IGNORE')
+        ? sql.replace(/INSERT OR IGNORE INTO/i, 'INSERT INTO') + ' ON CONFLICT DO NOTHING'
+        : sql.trim().startsWith('INSERT OR REPLACE')
+        ? sql.replace(/INSERT OR REPLACE INTO/i, 'INSERT INTO') + ' ON CONFLICT DO NOTHING'
+        : sql;
+      return {
+        run(...args: any[]) {
+          pending.push(execute(normalized, args));
+        },
+      };
+    },
+  };
 
   const rootDir = path.resolve(process.cwd(), '..', '..');
   const contentPath = path.join(rootDir, 'reference', 'baseline-source', 'Zentro_Networks_Portfolio-main', 'src', 'data', 'content.js');
   const productsPath = path.join(rootDir, 'reference', 'baseline-source', 'Zentro_Networks_Portfolio-main', 'src', 'data', 'products.js');
+  if (!fs.existsSync(contentPath) || !fs.existsSync(productsPath)) {
+    return;
+  }
 
   const contentMod = await import(pathToFileURL(contentPath).href);
   const productsMod = await import(pathToFileURL(productsPath).href);
@@ -671,7 +697,8 @@ export async function runSeed(forceRefresh = false): Promise<void> {
     walk(seedUploadsDir);
   }
 
-  console.log('ZENTRO NETWORKS 2.0 database seed complete.');
+  await Promise.all(pending);
+  console.log('ZENTRO NETWORKS 2.0 PostgreSQL database seed complete.');
 }
 
 const isDirect = process.argv[1] && process.argv[1].endsWith('seed.ts');

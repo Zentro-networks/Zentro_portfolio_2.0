@@ -2,8 +2,14 @@ import { Router } from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
 import multer from 'multer';
-import { getDb } from '../db/schema.js';
-import { getSupabaseConfig, uploadToSupabaseStorage } from '../db/cloudSync.js';
+import { queryAll, queryOne, execute } from '../db/pg.js';
+import {
+  getSupabaseStorageConfig,
+  uploadToSupabaseBucket,
+  createSignedUploadUrl,
+  createSignedDownloadUrl,
+  deleteFromSupabaseBucket,
+} from '../utils/supabaseStorage.js';
 import { requireAuth, requirePermission, writeAuditLog } from '../middleware/auth.js';
 import { hashPassword, newId } from '../utils/crypto.js';
 import { computeContentHash, slugify } from '@zentro/utilities';
@@ -14,7 +20,7 @@ adminRouter.use(requireAuth);
 
 const pStr = (v: string | string[] | undefined): string => (Array.isArray(v) ? v[0] || '' : v || '');
 
-const useCloudStorage = () => getSupabaseConfig().enabled || Boolean(process.env.VERCEL);
+const useCloudStorage = () => getSupabaseStorageConfig().enabled || Boolean(process.env.VERCEL);
 
 const uploadsDir = process.env.VERCEL
   ? '/tmp/zentro-uploads/media'
@@ -55,58 +61,78 @@ function parseJson<T>(raw: unknown, fallback: T): T {
 }
 
 // ── 1. DASHBOARD OVERVIEW ──────────────────────────────────────────────────
-adminRouter.get('/dashboard', requirePermission('view'), (_req, res) => {
-  const db = getDb();
-  const count = (sql: string) => ((db.prepare(sql).get() as any)?.c as number) || 0;
+adminRouter.get('/dashboard', requirePermission('view'), async (_req, res) => {
+  const count = async (sql: string) => ((await queryOne<any>(sql))?.c as number) || 0;
 
-  const stats = {
-    publishedPages: count(`SELECT COUNT(*) as c FROM pages WHERE status = 'published' AND is_deleted = 0`),
-    draftPages: count(`SELECT COUNT(*) as c FROM pages WHERE status != 'published' AND is_deleted = 0`),
-    products: count(`SELECT COUNT(*) as c FROM products WHERE is_deleted = 0`),
-    projects: count(`SELECT COUNT(*) as c FROM projects WHERE is_deleted = 0`),
-    services: count(`SELECT COUNT(*) as c FROM services WHERE is_deleted = 0`),
-    pendingReviews: count(`SELECT COUNT(*) as c FROM pages WHERE draft_revision_id != published_revision_id AND is_deleted = 0`),
-    scheduledPublications: count(`SELECT COUNT(*) as c FROM publishing_jobs WHERE status = 'pending'`),
-    totalEnquiries: count(`SELECT COUNT(*) as c FROM enquiries`),
-    newEnquiries: count(`SELECT COUNT(*) as c FROM enquiries WHERE lead_status = 'New'`),
-    mediaAssets: count(`SELECT COUNT(*) as c FROM media_assets WHERE is_deleted = 0`),
-  };
+  const [
+    publishedPages,
+    draftPages,
+    products,
+    projects,
+    services,
+    pendingReviews,
+    scheduledPublications,
+    totalEnquiries,
+    newEnquiries,
+    mediaAssets,
+    recentEnquiries,
+    recentActivity,
+  ] = await Promise.all([
+    count(`SELECT COUNT(*)::int as c FROM pages WHERE status = 'published' AND is_deleted = 0`),
+    count(`SELECT COUNT(*)::int as c FROM pages WHERE status != 'published' AND is_deleted = 0`),
+    count(`SELECT COUNT(*)::int as c FROM products WHERE is_deleted = 0`),
+    count(`SELECT COUNT(*)::int as c FROM projects WHERE is_deleted = 0`),
+    count(`SELECT COUNT(*)::int as c FROM services WHERE is_deleted = 0`),
+    count(`SELECT COUNT(*)::int as c FROM pages WHERE draft_revision_id != published_revision_id AND is_deleted = 0`),
+    count(`SELECT COUNT(*)::int as c FROM publishing_jobs WHERE status = 'pending'`),
+    count(`SELECT COUNT(*)::int as c FROM enquiries`),
+    count(`SELECT COUNT(*)::int as c FROM enquiries WHERE lead_status = 'New'`),
+    count(`SELECT COUNT(*)::int as c FROM media_assets WHERE is_deleted = 0`),
+    queryAll(`SELECT id, name, email, service, enquiry_type, lead_status, created_at FROM enquiries ORDER BY created_at DESC LIMIT 5`),
+    queryAll(`SELECT id, actor_email, action, entity_type, entity_id, created_at FROM audit_logs ORDER BY created_at DESC LIMIT 10`),
+  ]);
 
-  const recentEnquiries = db
-    .prepare(`SELECT id, name, email, service, enquiry_type, lead_status, created_at FROM enquiries ORDER BY created_at DESC LIMIT 5`)
-    .all();
-
-  const recentActivity = db
-    .prepare(`SELECT id, actor_email, action, entity_type, entity_id, created_at FROM audit_logs ORDER BY created_at DESC LIMIT 10`)
-    .all();
-
-  res.json({ ok: true, stats, recentEnquiries, recentActivity });
+  res.json({
+    ok: true,
+    stats: {
+      publishedPages,
+      draftPages,
+      products,
+      projects,
+      services,
+      pendingReviews,
+      scheduledPublications,
+      totalEnquiries,
+      newEnquiries,
+      mediaAssets,
+    },
+    recentEnquiries,
+    recentActivity,
+  });
 });
 
 // ── 2. PAGES & REVISIONS ───────────────────────────────────────────────────
-adminRouter.get('/pages', requirePermission('view'), (req, res) => {
+adminRouter.get('/pages', requirePermission('view'), async (req, res) => {
   const includeDeleted = req.query.deleted === 'true';
-  const db = getDb();
-  const pages = db
-    .prepare(
-      `SELECT p.*,
-        (SELECT content_hash FROM page_revisions WHERE id = p.draft_revision_id) as draft_hash,
-        (SELECT content_json FROM page_revisions WHERE id = p.draft_revision_id) as draft_content_json,
-        (SELECT content_json FROM page_revisions WHERE id = p.published_revision_id) as published_content_json
-       FROM pages p
-       WHERE p.is_deleted = ?
-       ORDER BY p.is_system DESC, p.updated_at DESC`
-    )
-    .all(includeDeleted ? 1 : 0)
-    .map((p: any) => ({
-      ...p,
-      draftContent: parseJson(p.draft_content_json, { sections: [] }),
-      publishedContent: parseJson(p.published_content_json, null),
-    }));
+  const rows = await queryAll<any>(
+    `SELECT p.*,
+      (SELECT content_hash FROM page_revisions WHERE id = p.draft_revision_id) as draft_hash,
+      (SELECT content_json FROM page_revisions WHERE id = p.draft_revision_id) as draft_content_json,
+      (SELECT content_json FROM page_revisions WHERE id = p.published_revision_id) as published_content_json
+     FROM pages p
+     WHERE p.is_deleted = ?
+     ORDER BY p.is_system DESC, p.updated_at DESC`,
+    [includeDeleted ? 1 : 0]
+  );
+  const pages = rows.map((p: any) => ({
+    ...p,
+    draftContent: parseJson(p.draft_content_json, { sections: [] }),
+    publishedContent: parseJson(p.published_content_json, null),
+  }));
   res.json({ ok: true, pages });
 });
 
-adminRouter.post('/pages', requirePermission('create'), (req, res) => {
+adminRouter.post('/pages', requirePermission('create'), async (req, res) => {
   const { title, slug, description, navPlacement, content } = req.body || {};
   const cleanSlug = slugify(slug || title || '');
   if (!title || !cleanSlug) {
@@ -117,8 +143,7 @@ adminRouter.post('/pages', requirePermission('create'), (req, res) => {
     res.status(400).json({ ok: false, error: `Slug '${cleanSlug}' is reserved by a system route.` });
     return;
   }
-  const db = getDb();
-  const exists = db.prepare(`SELECT id FROM pages WHERE slug = ?`).get(cleanSlug);
+  const exists = await queryOne(`SELECT id FROM pages WHERE slug = ?`, [cleanSlug]);
   if (exists) {
     res.status(409).json({ ok: false, error: `A page with slug '${cleanSlug}' already exists.` });
     return;
@@ -129,17 +154,19 @@ adminRouter.post('/pages', requirePermission('create'), (req, res) => {
   const pageContent = content || { seo: { title, description: description || '', noIndex: false }, sections: [] };
   const hash = computeContentHash(pageContent);
 
-  db.prepare(
+  await execute(
     `INSERT INTO pages (id, slug, title, description, is_system, draft_revision_id, status, nav_placement, created_by)
-     VALUES (?, ?, ?, ?, 0, ?, 'draft', ?, ?)`
-  ).run(pageId, cleanSlug, title, description || '', revId, navPlacement || 'none', req.user!.id);
+     VALUES (?, ?, ?, ?, 0, ?, 'draft', ?, ?)`,
+    [pageId, cleanSlug, title, description || '', revId, navPlacement || 'none', req.user!.id]
+  );
 
-  db.prepare(
+  await execute(
     `INSERT INTO page_revisions (id, page_id, version_number, content_json, content_hash, status, created_by)
-     VALUES (?, ?, 1, ?, ?, 'draft', ?)`
-  ).run(revId, pageId, JSON.stringify(pageContent), hash, req.user!.id);
+     VALUES (?, ?, 1, ?, ?, 'draft', ?)`,
+    [revId, pageId, JSON.stringify(pageContent), hash, req.user!.id]
+  );
 
-  writeAuditLog({
+  await writeAuditLog({
     actorId: req.user!.id,
     actorEmail: req.user!.email,
     action: 'page_created',
@@ -151,9 +178,8 @@ adminRouter.post('/pages', requirePermission('create'), (req, res) => {
   res.status(201).json({ ok: true, id: pageId, slug: cleanSlug, draftRevisionId: revId, contentHash: hash });
 });
 
-adminRouter.put('/pages/:id/draft', requirePermission('edit'), (req, res) => {
-  const db = getDb();
-  const page = db.prepare(`SELECT * FROM pages WHERE id = ?`).get(pStr(req.params.id)) as any;
+adminRouter.put('/pages/:id/draft', requirePermission('edit'), async (req, res) => {
+  const page = await queryOne<any>(`SELECT * FROM pages WHERE id = ?`, [pStr(req.params.id)]);
   if (!page) {
     res.status(404).json({ ok: false, error: 'Page not found.' });
     return;
@@ -161,27 +187,32 @@ adminRouter.put('/pages/:id/draft', requirePermission('edit'), (req, res) => {
 
   const { title, description, navPlacement, content } = req.body || {};
   const newHash = computeContentHash(content);
-  const lastVer =
-    ((db.prepare(`SELECT MAX(version_number) as v FROM page_revisions WHERE page_id = ?`).get(page.id) as any)?.v as number) || 0;
+  const lastVerRow = await queryOne<{ v: number }>(
+    `SELECT COALESCE(MAX(version_number), 0)::int as v FROM page_revisions WHERE page_id = ?`,
+    [page.id]
+  );
+  const lastVer = lastVerRow?.v || 0;
 
   const revId = newId('rev');
-  db.prepare(
+  await execute(
     `INSERT INTO page_revisions (id, page_id, version_number, content_json, content_hash, status, created_by)
-     VALUES (?, ?, ?, ?, ?, 'draft', ?)`
-  ).run(revId, page.id, lastVer + 1, JSON.stringify(content), newHash, req.user!.id);
+     VALUES (?, ?, ?, ?, ?, 'draft', ?)`,
+    [revId, page.id, lastVer + 1, JSON.stringify(content), newHash, req.user!.id]
+  );
 
-  db.prepare(
+  await execute(
     `UPDATE pages SET title = COALESCE(?, title), description = COALESCE(?, description),
-     nav_placement = COALESCE(?, nav_placement), draft_revision_id = ?, updated_at = datetime('now')
-     WHERE id = ?`
-  ).run(title || null, description ?? null, navPlacement || null, revId, page.id);
+     nav_placement = COALESCE(?, nav_placement), draft_revision_id = ?, updated_at = CURRENT_TIMESTAMP::TEXT
+     WHERE id = ?`,
+    [title || null, description ?? null, navPlacement || null, revId, page.id]
+  );
 
-  // Invalidate any prior publishing reviews for older hashes on this page
-  db.prepare(
-    `DELETE FROM publishing_reviews WHERE entity_type = 'page' AND entity_id = ? AND content_hash != ?`
-  ).run(page.id, newHash);
+  await execute(
+    `DELETE FROM publishing_reviews WHERE entity_type = 'page' AND entity_id = ? AND content_hash != ?`,
+    [page.id, newHash]
+  );
 
-  writeAuditLog({
+  await writeAuditLog({
     actorId: req.user!.id,
     actorEmail: req.user!.email,
     action: 'page_draft_saved',
@@ -194,9 +225,8 @@ adminRouter.put('/pages/:id/draft', requirePermission('edit'), (req, res) => {
   res.json({ ok: true, draftRevisionId: revId, contentHash: newHash, versionNumber: lastVer + 1 });
 });
 
-adminRouter.delete('/pages/:id', requirePermission('delete'), (req, res) => {
-  const db = getDb();
-  const page = db.prepare(`SELECT is_system FROM pages WHERE id = ?`).get(pStr(req.params.id)) as any;
+adminRouter.delete('/pages/:id', requirePermission('delete'), async (req, res) => {
+  const page = await queryOne<any>(`SELECT is_system FROM pages WHERE id = ?`, [pStr(req.params.id)]);
   if (!page) {
     res.status(404).json({ ok: false, error: 'Page not found.' });
     return;
@@ -205,68 +235,64 @@ adminRouter.delete('/pages/:id', requirePermission('delete'), (req, res) => {
     res.status(400).json({ ok: false, error: 'System pages cannot be deleted.' });
     return;
   }
-  db.prepare(`UPDATE pages SET is_deleted = 1, deleted_at = datetime('now') WHERE id = ?`).run(pStr(req.params.id));
-  writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'page_soft_deleted', entityType: 'page', entityId: pStr(req.params.id) });
+  await execute(`UPDATE pages SET is_deleted = 1, deleted_at = CURRENT_TIMESTAMP::TEXT WHERE id = ?`, [pStr(req.params.id)]);
+  await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'page_soft_deleted', entityType: 'page', entityId: pStr(req.params.id) });
   res.json({ ok: true });
 });
 
-adminRouter.post('/pages/:id/restore', requirePermission('restore'), (req, res) => {
-  const db = getDb();
-  db.prepare(`UPDATE pages SET is_deleted = 0, deleted_at = NULL WHERE id = ?`).run(pStr(req.params.id));
-  writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'page_restored', entityType: 'page', entityId: pStr(req.params.id) });
+adminRouter.post('/pages/:id/restore', requirePermission('restore'), async (req, res) => {
+  await execute(`UPDATE pages SET is_deleted = 0, deleted_at = NULL WHERE id = ?`, [pStr(req.params.id)]);
+  await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'page_restored', entityType: 'page', entityId: pStr(req.params.id) });
   res.json({ ok: true });
 });
 
-adminRouter.get('/pages/:id/revisions', requirePermission('view'), (req, res) => {
-  const db = getDb();
-  const revisions = db
-    .prepare(`SELECT id, version_number, content_hash, status, created_at, content_json FROM page_revisions WHERE page_id = ? ORDER BY version_number DESC`)
-    .all(pStr(req.params.id))
-    .map((r: any) => ({ ...r, content: parseJson(r.content_json, {}) }));
-  res.json({ ok: true, revisions });
+adminRouter.get('/pages/:id/revisions', requirePermission('view'), async (req, res) => {
+  const rows = await queryAll<any>(
+    `SELECT id, version_number, content_hash, status, created_at, content_json FROM page_revisions WHERE page_id = ? ORDER BY version_number DESC`,
+    [pStr(req.params.id)]
+  );
+  res.json({ ok: true, revisions: rows.map((r: any) => ({ ...r, content: parseJson(r.content_json, {}) })) });
 });
 
 // ── 3. MANDATORY 3-DEVICE PUBLISHING GATE ──────────────────────────────────
-adminRouter.get('/publishing/overview', requirePermission('view'), (_req, res) => {
-  const db = getDb();
-  const pages = db
-    .prepare(
-      `SELECT p.id, p.slug, p.title, p.status, p.published_revision_id, p.draft_revision_id, p.updated_at,
-        (SELECT content_hash FROM page_revisions WHERE id = p.draft_revision_id) as draft_hash
-       FROM pages p WHERE p.is_deleted = 0 ORDER BY p.updated_at DESC`
-    )
-    .all()
-    .map((p: any) => {
-      const review = db
-        .prepare(`SELECT * FROM publishing_reviews WHERE entity_type = 'page' AND entity_id = ? AND revision_id = ?`)
-        .get(p.id, p.draft_revision_id) as any;
+adminRouter.get('/publishing/overview', requirePermission('view'), async (_req, res) => {
+  const pageRows = await queryAll<any>(
+    `SELECT p.id, p.slug, p.title, p.status, p.published_revision_id, p.draft_revision_id, p.updated_at,
+      (SELECT content_hash FROM page_revisions WHERE id = p.draft_revision_id) as draft_hash
+     FROM pages p WHERE p.is_deleted = 0 ORDER BY p.updated_at DESC`
+  );
+  const pages = await Promise.all(
+    pageRows.map(async (p: any) => {
+      const review = await queryOne<any>(
+        `SELECT * FROM publishing_reviews WHERE entity_type = 'page' AND entity_id = ? AND revision_id = ?`,
+        [p.id, p.draft_revision_id]
+      );
       return { ...p, review: review || null };
-    });
+    })
+  );
 
-  const jobs = db.prepare(`SELECT * FROM publishing_jobs ORDER BY created_at DESC LIMIT 20`).all();
+  const jobs = await queryAll(`SELECT * FROM publishing_jobs ORDER BY created_at DESC LIMIT 20`);
   res.json({ ok: true, pages, jobs });
 });
 
-adminRouter.post('/publishing/review', requirePermission('review'), (req, res) => {
+adminRouter.post('/publishing/review', requirePermission('review'), async (req, res) => {
   const { entityType = 'page', entityId, revisionId, contentHash, pcReviewed, tabletReviewed, mobileReviewed, validationPassed, notes } = req.body || {};
   if (!entityId || !revisionId || !contentHash) {
     res.status(400).json({ ok: false, error: 'entityId, revisionId, and contentHash are required.' });
     return;
   }
 
-  const db = getDb();
-  // Verify exact revision & hash match
   if (entityType === 'page') {
-    const rev = db.prepare(`SELECT content_hash FROM page_revisions WHERE id = ? AND page_id = ?`).get(revisionId, entityId) as any;
+    const rev = await queryOne<any>(`SELECT content_hash FROM page_revisions WHERE id = ? AND page_id = ?`, [revisionId, entityId]);
     if (!rev || rev.content_hash !== contentHash) {
       res.status(409).json({ ok: false, error: 'Draft has changed since preview. Reload latest draft before reviewing.' });
       return;
     }
   }
 
-  db.prepare(
+  await execute(
     `INSERT INTO publishing_reviews (id, entity_type, entity_id, revision_id, content_hash, pc_reviewed, tablet_reviewed, mobile_reviewed, validation_passed, reviewer_id, notes, reviewed_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, datetime('now'))
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP::TEXT)
      ON CONFLICT(entity_type, entity_id, revision_id) DO UPDATE SET
        content_hash = excluded.content_hash,
        pc_reviewed = excluded.pc_reviewed,
@@ -275,22 +301,23 @@ adminRouter.post('/publishing/review', requirePermission('review'), (req, res) =
        validation_passed = excluded.validation_passed,
        reviewer_id = excluded.reviewer_id,
        notes = excluded.notes,
-       reviewed_at = datetime('now')`
-  ).run(
-    newId('revw'),
-    entityType,
-    entityId,
-    revisionId,
-    contentHash,
-    pcReviewed ? 1 : 0,
-    tabletReviewed ? 1 : 0,
-    mobileReviewed ? 1 : 0,
-    validationPassed ? 1 : 0,
-    req.user!.id,
-    notes || ''
+       reviewed_at = CURRENT_TIMESTAMP::TEXT`,
+    [
+      newId('revw'),
+      entityType,
+      entityId,
+      revisionId,
+      contentHash,
+      pcReviewed ? 1 : 0,
+      tabletReviewed ? 1 : 0,
+      mobileReviewed ? 1 : 0,
+      validationPassed ? 1 : 0,
+      req.user!.id,
+      notes || '',
+    ]
   );
 
-  writeAuditLog({
+  await writeAuditLog({
     actorId: req.user!.id,
     actorEmail: req.user!.email,
     action: 'responsive_review_recorded',
@@ -303,26 +330,26 @@ adminRouter.post('/publishing/review', requirePermission('review'), (req, res) =
   res.json({ ok: true });
 });
 
-adminRouter.post('/publishing/publish', requirePermission('publish'), (req, res) => {
+adminRouter.post('/publishing/publish', requirePermission('publish'), async (req, res) => {
   const { entityType = 'page', entityId, revisionId } = req.body || {};
-  const db = getDb();
 
   if (entityType === 'page') {
-    const page = db.prepare(`SELECT * FROM pages WHERE id = ?`).get(entityId) as any;
+    const page = await queryOne<any>(`SELECT * FROM pages WHERE id = ?`, [entityId]);
     if (!page) {
       res.status(404).json({ ok: false, error: 'Page not found.' });
       return;
     }
     const targetRevId = revisionId || page.draft_revision_id;
-    const rev = db.prepare(`SELECT * FROM page_revisions WHERE id = ? AND page_id = ?`).get(targetRevId, entityId) as any;
+    const rev = await queryOne<any>(`SELECT * FROM page_revisions WHERE id = ? AND page_id = ?`, [targetRevId, entityId]);
     if (!rev) {
       res.status(404).json({ ok: false, error: 'Revision not found.' });
       return;
     }
 
-    const review = db
-      .prepare(`SELECT * FROM publishing_reviews WHERE entity_type = 'page' AND entity_id = ? AND revision_id = ?`)
-      .get(entityId, targetRevId) as any;
+    const review = await queryOne<any>(
+      `SELECT * FROM publishing_reviews WHERE entity_type = 'page' AND entity_id = ? AND revision_id = ?`,
+      [entityId, targetRevId]
+    );
 
     if (
       !review ||
@@ -339,12 +366,13 @@ adminRouter.post('/publishing/publish', requirePermission('publish'), (req, res)
       return;
     }
 
-    db.prepare(`UPDATE page_revisions SET status = 'published' WHERE id = ?`).run(targetRevId);
-    db.prepare(
-      `UPDATE pages SET published_revision_id = ?, status = 'published', updated_at = datetime('now') WHERE id = ?`
-    ).run(targetRevId, entityId);
+    await execute(`UPDATE page_revisions SET status = 'published' WHERE id = ?`, [targetRevId]);
+    await execute(
+      `UPDATE pages SET published_revision_id = ?, status = 'published', updated_at = CURRENT_TIMESTAMP::TEXT WHERE id = ?`,
+      [targetRevId, entityId]
+    );
 
-    writeAuditLog({
+    await writeAuditLog({
       actorId: req.user!.id,
       actorEmail: req.user!.email,
       action: 'page_published',
@@ -361,20 +389,20 @@ adminRouter.post('/publishing/publish', requirePermission('publish'), (req, res)
   res.status(400).json({ ok: false, error: 'Unsupported entityType for publishing gate.' });
 });
 
-adminRouter.post('/publishing/schedule', requirePermission('publish'), (req, res) => {
+adminRouter.post('/publishing/schedule', requirePermission('publish'), async (req, res) => {
   const { entityType = 'page', entityId, revisionId, scheduledFor } = req.body || {};
   if (!entityId || !revisionId || !scheduledFor) {
     res.status(400).json({ ok: false, error: 'entityId, revisionId, and scheduledFor are required.' });
     return;
   }
-  const db = getDb();
   const jobId = newId('job');
-  db.prepare(
+  await execute(
     `INSERT INTO publishing_jobs (id, entity_type, entity_id, revision_id, scheduled_for, status, created_by)
-     VALUES (?, ?, ?, ?, ?, 'pending', ?)`
-  ).run(jobId, entityType, entityId, revisionId, scheduledFor, req.user!.id);
+     VALUES (?, ?, ?, ?, ?, 'pending', ?)`,
+    [jobId, entityType, entityId, revisionId, scheduledFor, req.user!.id]
+  );
 
-  writeAuditLog({
+  await writeAuditLog({
     actorId: req.user!.id,
     actorEmail: req.user!.email,
     action: 'publication_scheduled',
@@ -387,20 +415,18 @@ adminRouter.post('/publishing/schedule', requirePermission('publish'), (req, res
   res.status(201).json({ ok: true, jobId });
 });
 
-adminRouter.post('/publishing/rollback', requirePermission('publish'), (req, res) => {
+adminRouter.post('/publishing/rollback', requirePermission('publish'), async (req, res) => {
   const { pageId, targetRevisionId } = req.body || {};
-  const db = getDb();
-  const rev = db.prepare(`SELECT * FROM page_revisions WHERE id = ? AND page_id = ?`).get(targetRevisionId, pageId) as any;
+  const rev = await queryOne<any>(`SELECT * FROM page_revisions WHERE id = ? AND page_id = ?`, [targetRevisionId, pageId]);
   if (!rev) {
     res.status(404).json({ ok: false, error: 'Target revision not found.' });
     return;
   }
-  db.prepare(`UPDATE pages SET published_revision_id = ?, draft_revision_id = ?, status = 'published', updated_at = datetime('now') WHERE id = ?`).run(
-    targetRevisionId,
-    targetRevisionId,
-    pageId
+  await execute(
+    `UPDATE pages SET published_revision_id = ?, draft_revision_id = ?, status = 'published', updated_at = CURRENT_TIMESTAMP::TEXT WHERE id = ?`,
+    [targetRevisionId, targetRevisionId, pageId]
   );
-  writeAuditLog({
+  await writeAuditLog({
     actorId: req.user!.id,
     actorEmail: req.user!.email,
     action: 'page_rolled_back',
@@ -412,79 +438,91 @@ adminRouter.post('/publishing/rollback', requirePermission('publish'), (req, res
 });
 
 // ── 4. PRODUCTS & DEMONSTRATION THEATRE ────────────────────────────────────
-adminRouter.get('/products', requirePermission('view'), (_req, res) => {
-  const db = getDb();
-  const rows = db.prepare(`SELECT * FROM products WHERE is_deleted = 0 ORDER BY sort_order ASC`).all();
-  const products = rows.map((row: any) => ({
-    ...row,
-    highlights: parseJson(row.highlights_json, []),
-    problem: parseJson(row.problem_json, {}),
-    solution: parseJson(row.solution_json, {}),
-    benefits: parseJson(row.benefits_json, []),
-    roles: db.prepare(`SELECT * FROM product_roles WHERE product_id = ? ORDER BY sort_order ASC`).all(row.id),
-    modules: db.prepare(`SELECT * FROM product_modules WHERE product_id = ? ORDER BY sort_order ASC`).all(row.id),
-    workflow: db.prepare(`SELECT * FROM product_workflows WHERE product_id = ? ORDER BY sort_order ASC`).all(row.id),
-    demonstrations: db.prepare(`SELECT * FROM product_demonstrations WHERE product_id = ? ORDER BY sort_order ASC`).all(row.id),
-  }));
+adminRouter.get('/products', requirePermission('view'), async (_req, res) => {
+  const rows = await queryAll<any>(`SELECT * FROM products WHERE is_deleted = 0 ORDER BY sort_order ASC`);
+  const products = await Promise.all(
+    rows.map(async (row: any) => {
+      const [roles, modules, workflow, demonstrations] = await Promise.all([
+        queryAll(`SELECT * FROM product_roles WHERE product_id = ? ORDER BY sort_order ASC`, [row.id]),
+        queryAll(`SELECT * FROM product_modules WHERE product_id = ? ORDER BY sort_order ASC`, [row.id]),
+        queryAll(`SELECT * FROM product_workflows WHERE product_id = ? ORDER BY sort_order ASC`, [row.id]),
+        queryAll(`SELECT * FROM product_demonstrations WHERE product_id = ? ORDER BY sort_order ASC`, [row.id]),
+      ]);
+      return {
+        ...row,
+        highlights: parseJson(row.highlights_json, []),
+        problem: parseJson(row.problem_json, {}),
+        solution: parseJson(row.solution_json, {}),
+        benefits: parseJson(row.benefits_json, []),
+        roles,
+        modules,
+        workflow,
+        demonstrations,
+      };
+    })
+  );
   res.json({ ok: true, products });
 });
 
-adminRouter.post('/products', requirePermission('create'), (req, res) => {
+adminRouter.post('/products', requirePermission('create'), async (req, res) => {
   const p = req.body || {};
   const slug = slugify(p.slug || p.name || '');
   if (!p.name || !slug) {
     res.status(400).json({ ok: false, error: 'Product name and slug are required.' });
     return;
   }
-  const db = getDb();
   const id = newId('prod');
-  db.prepare(
+  await execute(
     `INSERT INTO products (id, slug, name, badge, category, tagline, live_url, demo_url, demo_label, hero_image, short_summary, intro, highlights_json, problem_json, solution_json, benefits_json, status, content_hash)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    id,
-    slug,
-    p.name,
-    p.badge || 'New Product',
-    p.category || 'SaaS Platform',
-    p.tagline || '',
-    p.liveUrl || '',
-    p.demoUrl || '',
-    p.demoLabel || 'Explore Live',
-    p.heroImage || '/products/buildmart-cover.png',
-    p.shortSummary || '',
-    p.intro || '',
-    JSON.stringify(p.highlights || []),
-    JSON.stringify(p.problem || {}),
-    JSON.stringify(p.solution || {}),
-    JSON.stringify(p.benefits || []),
-    p.status || 'published',
-    computeContentHash(p)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      slug,
+      p.name,
+      p.badge || 'New Product',
+      p.category || 'SaaS Platform',
+      p.tagline || '',
+      p.liveUrl || '',
+      p.demoUrl || '',
+      p.demoLabel || 'Explore Live',
+      p.heroImage || '/products/buildmart-cover.png',
+      p.shortSummary || '',
+      p.intro || '',
+      JSON.stringify(p.highlights || []),
+      JSON.stringify(p.problem || {}),
+      JSON.stringify(p.solution || {}),
+      JSON.stringify(p.benefits || []),
+      p.status || 'published',
+      computeContentHash(p),
+    ]
   );
 
-  (p.roles || []).forEach((r: any, idx: number) => {
-    db.prepare(
+  for (let idx = 0; idx < (p.roles || []).length; idx++) {
+    const r = p.roles[idx];
+    await execute(
       `INSERT INTO product_roles (id, product_id, role_key, badge, title, subtitle, description, capabilities_json, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(newId('pr'), id, r.id || slugify(r.title), r.badge || '', r.title, r.subtitle || '', r.description || '', JSON.stringify(r.capabilities || []), idx);
-  });
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [newId('pr'), id, r.id || slugify(r.title), r.badge || '', r.title, r.subtitle || '', r.description || '', JSON.stringify(r.capabilities || []), idx]
+    );
+  }
 
-  (p.modules || []).forEach((m: any, idx: number) => {
-    db.prepare(
+  for (let idx = 0; idx < (p.modules || []).length; idx++) {
+    const m = p.modules[idx];
+    await execute(
       `INSERT INTO product_modules (id, product_id, module_key, icon, name, summary, capabilities_json, interaction, solves, value_prop, preview_image, sort_order)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-    ).run(newId('pm'), id, m.id || slugify(m.name), m.icon || 'Layers', m.name, m.summary || '', JSON.stringify(m.capabilities || []), m.interaction || '', m.solves || '', m.value || '', m.previewImage || '', idx);
-  });
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [newId('pm'), id, m.id || slugify(m.name), m.icon || 'Layers', m.name, m.summary || '', JSON.stringify(m.capabilities || []), m.interaction || '', m.solves || '', m.value || '', m.previewImage || '', idx]
+    );
+  }
 
-  writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'product_created', entityType: 'product', entityId: id });
+  await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'product_created', entityType: 'product', entityId: id });
   res.status(201).json({ ok: true, id, slug });
 });
 
-adminRouter.put('/products/:id', requirePermission('edit'), (req, res) => {
+adminRouter.put('/products/:id', requirePermission('edit'), async (req, res) => {
   const p = req.body || {};
-  const db = getDb();
   const id = pStr(req.params.id);
-  db.prepare(
+  await execute(
     `UPDATE products SET
       name = COALESCE(?, name),
       badge = COALESCE(?, badge),
@@ -508,57 +546,58 @@ adminRouter.put('/products/:id', requirePermission('edit'), (req, res) => {
       preview_settings_json = COALESCE(?, preview_settings_json),
       status = COALESCE(?, status),
       content_hash = ?,
-      updated_at = datetime('now')
-     WHERE id = ?`
-  ).run(
-    p.name ?? null, p.badge ?? null, p.category ?? null, p.tagline ?? null,
-    p.liveUrl ?? null, p.demoUrl ?? null, p.demoLabel ?? null, p.heroImage ?? null,
-    p.shortSummary ?? null, p.intro ?? null, p.intendedAudienceSummary ?? null,
-    p.highlights ? JSON.stringify(p.highlights) : null,
-    p.problem ? JSON.stringify(p.problem) : null,
-    p.solution ? JSON.stringify(p.solution) : null,
-    p.architecture ? JSON.stringify(p.architecture) : null,
-    p.benefits ? JSON.stringify(p.benefits) : null,
-    p.specifications ? JSON.stringify(p.specifications) : null,
-    p.plans ? JSON.stringify(p.plans) : null,
-    p.faq ? JSON.stringify(p.faq) : null,
-    p.previewSettings ? JSON.stringify(p.previewSettings) : null,
-    p.status ?? null,
-    computeContentHash(p),
-    id
+      updated_at = CURRENT_TIMESTAMP::TEXT
+     WHERE id = ?`,
+    [
+      p.name ?? null, p.badge ?? null, p.category ?? null, p.tagline ?? null,
+      p.liveUrl ?? null, p.demoUrl ?? null, p.demoLabel ?? null, p.heroImage ?? null,
+      p.shortSummary ?? null, p.intro ?? null, p.intendedAudienceSummary ?? null,
+      p.highlights ? JSON.stringify(p.highlights) : null,
+      p.problem ? JSON.stringify(p.problem) : null,
+      p.solution ? JSON.stringify(p.solution) : null,
+      p.architecture ? JSON.stringify(p.architecture) : null,
+      p.benefits ? JSON.stringify(p.benefits) : null,
+      p.specifications ? JSON.stringify(p.specifications) : null,
+      p.plans ? JSON.stringify(p.plans) : null,
+      p.faq ? JSON.stringify(p.faq) : null,
+      p.previewSettings ? JSON.stringify(p.previewSettings) : null,
+      p.status ?? null,
+      computeContentHash(p),
+      id,
+    ]
   );
 
-  writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'product_updated', entityType: 'product', entityId: id });
+  await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'product_updated', entityType: 'product', entityId: id });
   res.json({ ok: true });
 });
 
-adminRouter.post('/products/:id/modules', requirePermission('edit'), (req, res) => {
+adminRouter.post('/products/:id/modules', requirePermission('edit'), async (req, res) => {
   const m = req.body || {};
   const productId = pStr(req.params.id);
   if (!m.name) {
     res.status(400).json({ ok: false, error: 'Module name is required.' });
     return;
   }
-  const db = getDb();
-  const maxOrder = ((db.prepare(`SELECT MAX(sort_order) as s FROM product_modules WHERE product_id = ?`).get(productId) as any)?.s as number) ?? -1;
+  const maxRow = await queryOne<{ s: number }>(`SELECT COALESCE(MAX(sort_order), -1)::int as s FROM product_modules WHERE product_id = ?`, [productId]);
+  const maxOrder = maxRow?.s ?? -1;
   const modId = newId('pm');
-  db.prepare(
+  await execute(
     `INSERT INTO product_modules (id, product_id, module_key, icon, name, summary, capabilities_json, interaction, solves, value_prop, preview_image, sort_order)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    modId, productId, m.module_key || slugify(m.name), m.icon || 'Layers', m.name,
-    m.summary || '', JSON.stringify(m.capabilities || []), m.interaction || '',
-    m.solves || '', m.value_prop || '', m.preview_image || '', maxOrder + 1
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      modId, productId, m.module_key || slugify(m.name), m.icon || 'Layers', m.name,
+      m.summary || '', JSON.stringify(m.capabilities || []), m.interaction || '',
+      m.solves || '', m.value_prop || '', m.preview_image || '', maxOrder + 1,
+    ]
   );
-  writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'product_module_added', entityType: 'product_module', entityId: modId });
+  await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'product_module_added', entityType: 'product_module', entityId: modId });
   res.status(201).json({ ok: true, id: modId });
 });
 
-adminRouter.put('/products/:id/modules/:moduleId', requirePermission('edit'), (req, res) => {
+adminRouter.put('/products/:id/modules/:moduleId', requirePermission('edit'), async (req, res) => {
   const m = req.body || {};
   const moduleId = pStr(req.params.moduleId);
-  const db = getDb();
-  db.prepare(
+  await execute(
     `UPDATE product_modules SET
       name = COALESCE(?, name),
       icon = COALESCE(?, icon),
@@ -568,83 +607,72 @@ adminRouter.put('/products/:id/modules/:moduleId', requirePermission('edit'), (r
       solves = COALESCE(?, solves),
       value_prop = COALESCE(?, value_prop),
       preview_image = COALESCE(?, preview_image)
-     WHERE id = ? AND product_id = ?`
-  ).run(
-    m.name ?? null, m.icon ?? null, m.summary ?? null,
-    m.capabilities ? JSON.stringify(m.capabilities) : null,
-    m.interaction ?? null, m.solves ?? null, m.value_prop ?? null, m.preview_image ?? null,
-    moduleId, pStr(req.params.id)
+     WHERE id = ? AND product_id = ?`,
+    [
+      m.name ?? null, m.icon ?? null, m.summary ?? null,
+      m.capabilities ? JSON.stringify(m.capabilities) : null,
+      m.interaction ?? null, m.solves ?? null, m.value_prop ?? null, m.preview_image ?? null,
+      moduleId, pStr(req.params.id),
+    ]
   );
-  writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'product_module_updated', entityType: 'product_module', entityId: moduleId });
+  await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'product_module_updated', entityType: 'product_module', entityId: moduleId });
   res.json({ ok: true });
 });
 
-adminRouter.delete('/products/:id/modules/:moduleId', requirePermission('delete'), (req, res) => {
-  const db = getDb();
+adminRouter.delete('/products/:id/modules/:moduleId', requirePermission('delete'), async (req, res) => {
   const moduleId = pStr(req.params.moduleId);
-  db.prepare(`DELETE FROM product_modules WHERE id = ? AND product_id = ?`).run(moduleId, pStr(req.params.id));
-  writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'product_module_deleted', entityType: 'product_module', entityId: moduleId });
+  await execute(`DELETE FROM product_modules WHERE id = ? AND product_id = ?`, [moduleId, pStr(req.params.id)]);
+  await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'product_module_deleted', entityType: 'product_module', entityId: moduleId });
   res.json({ ok: true });
 });
 
-adminRouter.post('/products/:id/modules/reorder', requirePermission('edit'), (req, res) => {
+adminRouter.post('/products/:id/modules/reorder', requirePermission('edit'), async (req, res) => {
   const { orderedIds } = req.body || {};
   if (!Array.isArray(orderedIds)) {
     res.status(400).json({ ok: false, error: 'orderedIds array required.' });
     return;
   }
-  const db = getDb();
-  const stmt = db.prepare(`UPDATE product_modules SET sort_order = ? WHERE id = ? AND product_id = ?`);
-  orderedIds.forEach((id: string, idx: number) => stmt.run(idx, id, pStr(req.params.id)));
+  const prodId = pStr(req.params.id);
+  for (let idx = 0; idx < orderedIds.length; idx++) {
+    await execute(`UPDATE product_modules SET sort_order = ? WHERE id = ? AND product_id = ?`, [idx, orderedIds[idx], prodId]);
+  }
   res.json({ ok: true });
 });
 
-adminRouter.post('/demonstrations', requirePermission('create'), (req, res) => {
+adminRouter.post('/demonstrations', requirePermission('create'), async (req, res) => {
   const d = req.body || {};
   if (!d.productId || !d.title) {
     res.status(400).json({ ok: false, error: 'productId and title are required.' });
     return;
   }
-  const db = getDb();
   const id = newId('demo');
-  db.prepare(
+  await execute(
     `INSERT INTO product_demonstrations (id, product_id, title, description, video_url, thumbnail_url, duration_seconds, role_key, module_key, device_frame, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published')`
-  ).run(id, d.productId, d.title, d.description || '', d.videoUrl || null, d.thumbnailUrl || null, Number(d.durationSeconds || 60), d.roleKey || null, d.moduleKey || null, d.deviceFrame || 'desktop');
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published')`,
+    [id, d.productId, d.title, d.description || '', d.videoUrl || null, d.thumbnailUrl || null, Number(d.durationSeconds || 60), d.roleKey || null, d.moduleKey || null, d.deviceFrame || 'desktop']
+  );
 
-  (d.chapters || []).forEach((c: any, idx: number) => {
-    db.prepare(`INSERT INTO demo_chapters (id, demo_id, title, description, timestamp_seconds, sort_order) VALUES (?, ?, ?, ?, ?, ?)`).run(
-      newId('ch'),
-      id,
-      c.title,
-      c.description || '',
-      Number(c.timestampSeconds || 0),
-      idx
-    );
-  });
+  for (let idx = 0; idx < (d.chapters || []).length; idx++) {
+    const c = d.chapters[idx];
+    await execute(`INSERT INTO demo_chapters (id, demo_id, title, description, timestamp_seconds, sort_order) VALUES (?, ?, ?, ?, ?, ?)`, [
+      newId('ch'), id, c.title, c.description || '', Number(c.timestampSeconds || 0), idx,
+    ]);
+  }
 
-  (d.hotspots || []).forEach((h: any) => {
-    db.prepare(`INSERT INTO demo_hotspots (id, demo_id, label, detail, x_percent, y_percent, timestamp_seconds, linked_module_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`).run(
-      newId('hs'),
-      id,
-      h.label,
-      h.detail || '',
-      Number(h.xPercent || 50),
-      Number(h.yPercent || 50),
-      Number(h.timestampSeconds || 0),
-      h.linkedModuleKey || null
-    );
-  });
+  for (const h of d.hotspots || []) {
+    await execute(`INSERT INTO demo_hotspots (id, demo_id, label, detail, x_percent, y_percent, timestamp_seconds, linked_module_key) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [
+      newId('hs'), id, h.label, h.detail || '', Number(h.xPercent || 50), Number(h.yPercent || 50), Number(h.timestampSeconds || 0), h.linkedModuleKey || null,
+    ]);
+  }
 
-  writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'demo_created', entityType: 'demonstration', entityId: id });
+  await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'demo_created', entityType: 'demonstration', entityId: id });
   res.status(201).json({ ok: true, id });
 });
 
-adminRouter.put('/demonstrations/:id', requirePermission('edit'), (req, res) => {
+adminRouter.put('/demonstrations/:id', requirePermission('edit'), async (req, res) => {
   const d = req.body || {};
   const id = pStr(req.params.id);
-  const db = getDb();
-  db.prepare(
+  await execute(
     `UPDATE product_demonstrations SET
       title = COALESCE(?, title),
       description = COALESCE(?, description),
@@ -656,35 +684,37 @@ adminRouter.put('/demonstrations/:id', requirePermission('edit'), (req, res) => 
       module_key = COALESCE(?, module_key),
       device_frame = COALESCE(?, device_frame),
       status = COALESCE(?, status)
-     WHERE id = ?`
-  ).run(
-    d.title ?? null, d.description ?? null, d.videoUrl ?? null, d.thumbnailUrl ?? null,
-    d.captionsUrl ?? null, d.durationSeconds !== undefined ? Number(d.durationSeconds) : null,
-    d.roleKey ?? null, d.moduleKey ?? null, d.deviceFrame ?? null, d.status ?? null, id
+     WHERE id = ?`,
+    [
+      d.title ?? null, d.description ?? null, d.videoUrl ?? null, d.thumbnailUrl ?? null,
+      d.captionsUrl ?? null, d.durationSeconds !== undefined ? Number(d.durationSeconds) : null,
+      d.roleKey ?? null, d.moduleKey ?? null, d.deviceFrame ?? null, d.status ?? null, id,
+    ]
   );
   if (Array.isArray(d.chapters)) {
-    db.prepare(`DELETE FROM demo_chapters WHERE demo_id = ?`).run(id);
-    d.chapters.forEach((c: any, idx: number) => {
-      db.prepare(`INSERT INTO demo_chapters (id, demo_id, title, description, timestamp_seconds, sort_order) VALUES (?, ?, ?, ?, ?, ?)`).run(
-        newId('ch'), id, c.title, c.description || '', Number(c.timestampSeconds || 0), idx
-      );
-    });
+    await execute(`DELETE FROM demo_chapters WHERE demo_id = ?`, [id]);
+    for (let idx = 0; idx < d.chapters.length; idx++) {
+      const c = d.chapters[idx];
+      await execute(`INSERT INTO demo_chapters (id, demo_id, title, description, timestamp_seconds, sort_order) VALUES (?, ?, ?, ?, ?, ?)`, [
+        newId('ch'), id, c.title, c.description || '', Number(c.timestampSeconds || 0), idx,
+      ]);
+    }
   }
-  writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'demo_updated', entityType: 'demonstration', entityId: id });
+  await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'demo_updated', entityType: 'demonstration', entityId: id });
   res.json({ ok: true });
 });
 
-adminRouter.delete('/demonstrations/:id', requirePermission('delete'), (req, res) => {
+adminRouter.delete('/demonstrations/:id', requirePermission('delete'), async (req, res) => {
   const id = pStr(req.params.id);
-  getDb().prepare(`DELETE FROM product_demonstrations WHERE id = ?`).run(id);
-  writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'demo_deleted', entityType: 'demonstration', entityId: id });
+  await execute(`DELETE FROM product_demonstrations WHERE id = ?`, [id]);
+  await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'demo_deleted', entityType: 'demonstration', entityId: id });
   res.json({ ok: true });
 });
 
 // ── 5. PROJECTS, SERVICES, TECH, TEAM ──────────────────────────────────────
-adminRouter.get('/projects', requirePermission('view'), (_req, res) => {
-  const db = getDb();
-  const projects = db.prepare(`SELECT * FROM projects WHERE is_deleted = 0 ORDER BY sort_order ASC`).all().map((p: any) => ({
+adminRouter.get('/projects', requirePermission('view'), async (_req, res) => {
+  const rows = await queryAll<any>(`SELECT * FROM projects WHERE is_deleted = 0 ORDER BY sort_order ASC`);
+  const projects = rows.map((p: any) => ({
     ...p,
     features: parseJson(p.features_json, []),
     tech: parseJson(p.tech_json, []),
@@ -693,202 +723,152 @@ adminRouter.get('/projects', requirePermission('view'), (_req, res) => {
   res.json({ ok: true, projects });
 });
 
-adminRouter.post('/projects', requirePermission('create'), (req, res) => {
+adminRouter.post('/projects', requirePermission('create'), async (req, res) => {
   const p = req.body || {};
   const slug = slugify(p.slug || p.name || '');
   if (!p.name || !slug) {
     res.status(400).json({ ok: false, error: 'Project name and slug are required.' });
     return;
   }
-  const db = getDb();
   const id = newId('proj');
-  db.prepare(
+  await execute(
     `INSERT INTO projects (
       id, slug, name, category, industry, classification, status_label, image, live_url, repo_url,
       description, overview, problem, solution, target_audience, features_json, benefits_json, tech_json,
       shots_json, demo_video_url, preview_settings_json, carousel_settings_json,
       seo_title, seo_description, is_featured, sort_order, publish_status
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(
-    id,
-    slug,
-    p.name,
-    p.category || 'Web Platform',
-    p.industry || '',
-    p.classification || 'Completed sample / Live demo',
-    p.status || 'Completed sample / Live demo',
-    p.image || '/projects/servora.png',
-    p.live || '#deployment-url-pending',
-    p.repoUrl || '',
-    p.description || '',
-    p.overview || '',
-    p.problem || '',
-    p.solution || '',
-    p.targetAudience || '',
-    JSON.stringify(p.features || []),
-    JSON.stringify(p.benefits || []),
-    JSON.stringify(p.tech || []),
-    JSON.stringify(p.shots || []),
-    p.demoVideoUrl || '',
-    JSON.stringify(p.previewSettings || { enabled: true, defaultDevice: 'desktop', showExternalButton: true }),
-    JSON.stringify(p.carouselSettings || { autoplay: true, durationMs: 5000, imageFit: 'contain' }),
-    p.seoTitle || '',
-    p.seoDescription || '',
-    p.isFeatured ? 1 : 0,
-    Number(p.sortOrder || 0),
-    p.publishStatus || 'published'
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id, slug, p.name, p.category || 'Web Platform', p.industry || '', p.classification || 'Completed sample / Live demo',
+      p.status || 'Completed sample / Live demo', p.image || '/projects/servora.png', p.live || '#deployment-url-pending', p.repoUrl || '',
+      p.description || '', p.overview || '', p.problem || '', p.solution || '', p.targetAudience || '',
+      JSON.stringify(p.features || []), JSON.stringify(p.benefits || []), JSON.stringify(p.tech || []),
+      JSON.stringify(p.shots || []), p.demoVideoUrl || '',
+      JSON.stringify(p.previewSettings || { enabled: true, defaultDevice: 'desktop', showExternalButton: true }),
+      JSON.stringify(p.carouselSettings || { autoplay: true, durationMs: 5000, imageFit: 'contain' }),
+      p.seoTitle || '', p.seoDescription || '', p.isFeatured ? 1 : 0, Number(p.sortOrder || 0), p.publishStatus || 'published',
+    ]
   );
-  writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'project_created', entityType: 'project', entityId: id });
+  await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'project_created', entityType: 'project', entityId: id });
   res.status(201).json({ ok: true, id, slug });
 });
 
-adminRouter.put('/projects/:id', requirePermission('edit'), (req, res) => {
+adminRouter.put('/projects/:id', requirePermission('edit'), async (req, res) => {
   const p = req.body || {};
   const id = pStr(req.params.id);
-  const db = getDb();
-  db.prepare(
+  await execute(
     `UPDATE projects SET
-      name = COALESCE(?, name),
-      slug = COALESCE(?, slug),
-      category = COALESCE(?, category),
-      industry = COALESCE(?, industry),
-      classification = COALESCE(?, classification),
-      status_label = COALESCE(?, status_label),
-      image = COALESCE(?, image),
-      live_url = COALESCE(?, live_url),
-      repo_url = COALESCE(?, repo_url),
-      description = COALESCE(?, description),
-      overview = COALESCE(?, overview),
-      problem = COALESCE(?, problem),
-      solution = COALESCE(?, solution),
-      target_audience = COALESCE(?, target_audience),
-      features_json = COALESCE(?, features_json),
-      benefits_json = COALESCE(?, benefits_json),
-      tech_json = COALESCE(?, tech_json),
-      shots_json = COALESCE(?, shots_json),
-      demo_video_url = COALESCE(?, demo_video_url),
-      preview_settings_json = COALESCE(?, preview_settings_json),
-      carousel_settings_json = COALESCE(?, carousel_settings_json),
-      seo_title = COALESCE(?, seo_title),
-      seo_description = COALESCE(?, seo_description),
-      is_featured = COALESCE(?, is_featured),
-      sort_order = COALESCE(?, sort_order),
-      publish_status = COALESCE(?, publish_status),
-      updated_at = datetime('now')
-     WHERE id = ?`
-  ).run(
-    p.name ?? null,
-    p.slug ? slugify(p.slug) : null,
-    p.category ?? null,
-    p.industry ?? null,
-    p.classification ?? null,
-    p.status ?? null,
-    p.image ?? null,
-    p.live ?? null,
-    p.repoUrl ?? null,
-    p.description ?? null,
-    p.overview ?? null,
-    p.problem ?? null,
-    p.solution ?? null,
-    p.targetAudience ?? null,
-    p.features ? JSON.stringify(p.features) : null,
-    p.benefits ? JSON.stringify(p.benefits) : null,
-    p.tech ? JSON.stringify(p.tech) : null,
-    p.shots ? JSON.stringify(p.shots) : null,
-    p.demoVideoUrl ?? null,
-    p.previewSettings ? JSON.stringify(p.previewSettings) : null,
-    p.carouselSettings ? JSON.stringify(p.carouselSettings) : null,
-    p.seoTitle ?? null,
-    p.seoDescription ?? null,
-    p.isFeatured !== undefined ? (p.isFeatured ? 1 : 0) : null,
-    p.sortOrder !== undefined ? Number(p.sortOrder) : null,
-    p.publishStatus ?? null,
-    id
+      name = COALESCE(?, name), slug = COALESCE(?, slug), category = COALESCE(?, category),
+      industry = COALESCE(?, industry), classification = COALESCE(?, classification), status_label = COALESCE(?, status_label),
+      image = COALESCE(?, image), live_url = COALESCE(?, live_url), repo_url = COALESCE(?, repo_url),
+      description = COALESCE(?, description), overview = COALESCE(?, overview), problem = COALESCE(?, problem),
+      solution = COALESCE(?, solution), target_audience = COALESCE(?, target_audience),
+      features_json = COALESCE(?, features_json), benefits_json = COALESCE(?, benefits_json),
+      tech_json = COALESCE(?, tech_json), shots_json = COALESCE(?, shots_json), demo_video_url = COALESCE(?, demo_video_url),
+      preview_settings_json = COALESCE(?, preview_settings_json), carousel_settings_json = COALESCE(?, carousel_settings_json),
+      seo_title = COALESCE(?, seo_title), seo_description = COALESCE(?, seo_description),
+      is_featured = COALESCE(?, is_featured), sort_order = COALESCE(?, sort_order),
+      publish_status = COALESCE(?, publish_status), updated_at = CURRENT_TIMESTAMP::TEXT
+     WHERE id = ?`,
+    [
+      p.name ?? null, p.slug ? slugify(p.slug) : null, p.category ?? null, p.industry ?? null,
+      p.classification ?? null, p.status ?? null, p.image ?? null, p.live ?? null, p.repoUrl ?? null,
+      p.description ?? null, p.overview ?? null, p.problem ?? null, p.solution ?? null, p.targetAudience ?? null,
+      p.features ? JSON.stringify(p.features) : null, p.benefits ? JSON.stringify(p.benefits) : null,
+      p.tech ? JSON.stringify(p.tech) : null, p.shots ? JSON.stringify(p.shots) : null, p.demoVideoUrl ?? null,
+      p.previewSettings ? JSON.stringify(p.previewSettings) : null, p.carouselSettings ? JSON.stringify(p.carouselSettings) : null,
+      p.seoTitle ?? null, p.seoDescription ?? null, p.isFeatured !== undefined ? (p.isFeatured ? 1 : 0) : null,
+      p.sortOrder !== undefined ? Number(p.sortOrder) : null, p.publishStatus ?? null, id,
+    ]
   );
-  writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'project_updated', entityType: 'project', entityId: id });
+  await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'project_updated', entityType: 'project', entityId: id });
   res.json({ ok: true });
 });
 
-adminRouter.delete('/projects/:id', requirePermission('delete'), (req, res) => {
+adminRouter.delete('/projects/:id', requirePermission('delete'), async (req, res) => {
   const id = pStr(req.params.id);
-  getDb().prepare(`UPDATE projects SET is_deleted = 1 WHERE id = ?`).run(id);
-  writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'project_deleted', entityType: 'project', entityId: id });
+  await execute(`UPDATE projects SET is_deleted = 1 WHERE id = ?`, [id]);
+  await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'project_deleted', entityType: 'project', entityId: id });
   res.json({ ok: true });
 });
 
-adminRouter.get('/services', requirePermission('view'), (_req, res) => {
-  const db = getDb();
-  res.json({ ok: true, services: db.prepare(`SELECT * FROM services WHERE is_deleted = 0 ORDER BY sort_order ASC`).all() });
+adminRouter.get('/services', requirePermission('view'), async (_req, res) => {
+  const services = await queryAll(`SELECT * FROM services WHERE is_deleted = 0 ORDER BY sort_order ASC`);
+  res.json({ ok: true, services });
 });
 
-adminRouter.post('/services', requirePermission('create'), (req, res) => {
+adminRouter.post('/services', requirePermission('create'), async (req, res) => {
   const s = req.body || {};
   if (!s.name) { res.status(400).json({ ok: false, error: 'Service name required' }); return; }
   const id = newId('svc');
-  getDb().prepare(
+  await execute(
     `INSERT INTO services (id, slug, icon, name, short_description, full_description, deliverables_json, technologies_json, publish_status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'published')`
-  ).run(id, slugify(s.name), s.icon || 'Code2', s.name, s.short_description || '', s.full_description || '', JSON.stringify(s.deliverables || []), JSON.stringify(s.technologies || {}));
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'published')`,
+    [id, slugify(s.name), s.icon || 'Code2', s.name, s.short_description || '', s.full_description || '', JSON.stringify(s.deliverables || []), JSON.stringify(s.technologies || {})]
+  );
   res.status(201).json({ ok: true, id });
 });
 
-adminRouter.put('/services/:id', requirePermission('edit'), (req, res) => {
+adminRouter.put('/services/:id', requirePermission('edit'), async (req, res) => {
   const s = req.body || {};
   const id = pStr(req.params.id);
-  getDb().prepare(
+  await execute(
     `UPDATE services SET name = COALESCE(?, name), icon = COALESCE(?, icon), short_description = COALESCE(?, short_description),
      full_description = COALESCE(?, full_description), deliverables_json = COALESCE(?, deliverables_json),
-     technologies_json = COALESCE(?, technologies_json) WHERE id = ?`
-  ).run(s.name ?? null, s.icon ?? null, s.short_description ?? null, s.full_description ?? null, s.deliverables ? JSON.stringify(s.deliverables) : null, s.technologies ? JSON.stringify(s.technologies) : null, id);
-  writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'service_updated', entityType: 'service', entityId: id });
+     technologies_json = COALESCE(?, technologies_json) WHERE id = ?`,
+    [s.name ?? null, s.icon ?? null, s.short_description ?? null, s.full_description ?? null, s.deliverables ? JSON.stringify(s.deliverables) : null, s.technologies ? JSON.stringify(s.technologies) : null, id]
+  );
+  await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'service_updated', entityType: 'service', entityId: id });
   res.json({ ok: true });
 });
 
-adminRouter.delete('/services/:id', requirePermission('delete'), (req, res) => {
+adminRouter.delete('/services/:id', requirePermission('delete'), async (req, res) => {
   const id = pStr(req.params.id);
-  getDb().prepare(`UPDATE services SET is_deleted = 1 WHERE id = ?`).run(id);
-  writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'service_deleted', entityType: 'service', entityId: id });
+  await execute(`UPDATE services SET is_deleted = 1 WHERE id = ?`, [id]);
+  await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'service_deleted', entityType: 'service', entityId: id });
   res.json({ ok: true });
 });
 
-adminRouter.get('/technologies', requirePermission('view'), (_req, res) => {
-  const db = getDb();
-  res.json({ ok: true, technologies: db.prepare(`SELECT * FROM technologies ORDER BY sort_order ASC`).all() });
+adminRouter.get('/technologies', requirePermission('view'), async (_req, res) => {
+  const technologies = await queryAll(`SELECT * FROM technologies ORDER BY sort_order ASC`);
+  res.json({ ok: true, technologies });
 });
 
-adminRouter.post('/technologies', requirePermission('create'), (req, res) => {
+adminRouter.post('/technologies', requirePermission('create'), async (req, res) => {
   const t = req.body || {};
   if (!t.name) { res.status(400).json({ ok: false, error: 'Technology name required' }); return; }
   const id = newId('tech');
-  getDb().prepare(
+  await execute(
     `INSERT INTO technologies (id, name, slug, category, description, logo_url, website_url)
-     VALUES (?, ?, ?, ?, ?, ?, ?)`
-  ).run(id, t.name, slugify(t.name), t.category || 'Core Stack', t.description || '', t.logo_url || null, t.website_url || null);
-  writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'technology_created', entityType: 'technology', entityId: id });
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    [id, t.name, slugify(t.name), t.category || 'Core Stack', t.description || '', t.logo_url || null, t.website_url || null]
+  );
+  await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'technology_created', entityType: 'technology', entityId: id });
   res.status(201).json({ ok: true, id });
 });
 
-adminRouter.put('/technologies/:id', requirePermission('edit'), (req, res) => {
+adminRouter.put('/technologies/:id', requirePermission('edit'), async (req, res) => {
   const t = req.body || {};
-  getDb().prepare(`UPDATE technologies SET name = COALESCE(?, name), category = COALESCE(?, category), description = COALESCE(?, description), logo_url = COALESCE(?, logo_url), website_url = COALESCE(?, website_url) WHERE id = ?`)
-    .run(t.name ?? null, t.category ?? null, t.description ?? null, t.logo_url ?? null, t.website_url ?? null, pStr(req.params.id));
+  await execute(
+    `UPDATE technologies SET name = COALESCE(?, name), category = COALESCE(?, category), description = COALESCE(?, description), logo_url = COALESCE(?, logo_url), website_url = COALESCE(?, website_url) WHERE id = ?`,
+    [t.name ?? null, t.category ?? null, t.description ?? null, t.logo_url ?? null, t.website_url ?? null, pStr(req.params.id)]
+  );
   res.json({ ok: true });
 });
 
-adminRouter.delete('/technologies/:id', requirePermission('delete'), (req, res) => {
-  getDb().prepare(`DELETE FROM technologies WHERE id = ?`).run(pStr(req.params.id));
+adminRouter.delete('/technologies/:id', requirePermission('delete'), async (req, res) => {
+  await execute(`DELETE FROM technologies WHERE id = ?`, [pStr(req.params.id)]);
   res.json({ ok: true });
 });
 
-adminRouter.get('/team', requirePermission('view'), (_req, res) => {
-  const db = getDb();
-  res.json({ ok: true, team: db.prepare(`SELECT * FROM team_members ORDER BY sort_order ASC`).all() });
+adminRouter.get('/team', requirePermission('view'), async (_req, res) => {
+  const team = await queryAll(`SELECT * FROM team_members ORDER BY sort_order ASC`);
+  res.json({ ok: true, team });
 });
 
 // ── 6. SYSTEM SETTINGS (BRAND, LOGOS, NAV, FOOTER, SEO, PWA, LEGAL) ────────
-adminRouter.get('/settings', requirePermission('view'), (_req, res) => {
-  const db = getDb();
-  const rows = db.prepare(`SELECT * FROM system_settings`).all() as any[];
+adminRouter.get('/settings', requirePermission('view'), async (_req, res) => {
+  const rows = await queryAll<any>(`SELECT * FROM system_settings`);
   const out: Record<string, any> = {};
   for (const r of rows) {
     out[r.key] = {
@@ -901,170 +881,201 @@ adminRouter.get('/settings', requirePermission('view'), (_req, res) => {
   res.json({ ok: true, settings: out });
 });
 
-adminRouter.put('/settings/:key', requirePermission('edit'), (req, res) => {
+adminRouter.put('/settings/:key', requirePermission('edit'), async (req, res) => {
   const { value, publishNow } = req.body || {};
-  const db = getDb();
   const json = JSON.stringify(value || {});
   const hash = computeContentHash(value || {});
   if (publishNow && (req.user!.roles.includes('super_admin') || req.user!.permissions.includes('publish'))) {
-    db.prepare(
+    await execute(
       `INSERT INTO system_settings (key, value_json, draft_json, content_hash, updated_at)
-       VALUES (?, ?, ?, ?, datetime('now'))
-       ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, draft_json = excluded.draft_json, content_hash = excluded.content_hash, updated_at = datetime('now')`
-    ).run(pStr(req.params.key), json, json, hash);
+       VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP::TEXT)
+       ON CONFLICT(key) DO UPDATE SET value_json = excluded.value_json, draft_json = excluded.draft_json, content_hash = excluded.content_hash, updated_at = CURRENT_TIMESTAMP::TEXT`,
+      [pStr(req.params.key), json, json, hash]
+    );
   } else {
-    db.prepare(
+    await execute(
       `INSERT INTO system_settings (key, value_json, draft_json, content_hash, updated_at)
-       VALUES (?, ?, ?, ?, datetime('now'))
-       ON CONFLICT(key) DO UPDATE SET draft_json = excluded.draft_json, content_hash = excluded.content_hash, updated_at = datetime('now')`
-    ).run(pStr(req.params.key), json, json, hash);
+       VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP::TEXT)
+       ON CONFLICT(key) DO UPDATE SET draft_json = excluded.draft_json, content_hash = excluded.content_hash, updated_at = CURRENT_TIMESTAMP::TEXT`,
+      [pStr(req.params.key), json, json, hash]
+    );
   }
-  writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'settings_updated', entityType: 'settings', entityId: pStr(req.params.key) });
+  await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'settings_updated', entityType: 'settings', entityId: pStr(req.params.key) });
   res.json({ ok: true, contentHash: hash });
 });
 
-// ── 7. MEDIA LIBRARY (DAM) ─────────────────────────────────────────────────
-adminRouter.get('/media', requirePermission('view'), (req, res) => {
+// ── 7. MEDIA LIBRARY (DAM + SUPABASE STORAGE) ──────────────────────────────
+adminRouter.get('/media', requirePermission('view'), async (req, res) => {
   const includeDeleted = req.query.deleted === 'true';
-  const db = getDb();
-  const assets = db.prepare(`SELECT * FROM media_assets WHERE is_deleted = ? ORDER BY created_at DESC`).all(includeDeleted ? 1 : 0);
+  const assets = await queryAll(`SELECT * FROM media_assets WHERE is_deleted = ? ORDER BY created_at DESC`, [includeDeleted ? 1 : 0]);
   res.json({ ok: true, assets });
 });
 
-adminRouter.post('/media/upload', requirePermission('create'), upload.single('file'), async (req, res) => {
-  if (!req.file) {
-    res.status(400).json({ ok: false, error: 'No file uploaded.' });
-    return;
-  }
-  const db = getDb();
-  const id = newId('med');
-  const safeName = `${Date.now()}_${req.file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
-  const folder = String(req.body?.folder || 'general');
-  const category = String(req.body?.category || 'image');
-  const altText = String(req.body?.altText || req.file.originalname);
-
-  let url = `/uploads/media/${req.file.filename || safeName}`;
-  if (req.file.buffer) {
-    if (getSupabaseConfig().enabled) {
-      const cloudUrl = await uploadToSupabaseStorage(req.file.buffer, `${folder}/${safeName}`, req.file.mimetype);
-      if (cloudUrl) url = cloudUrl;
-    } else {
-      fs.mkdirSync(uploadsDir, { recursive: true });
-      fs.writeFileSync(path.join(uploadsDir, safeName), req.file.buffer);
-      url = `/uploads/media/${safeName}`;
+adminRouter.post('/media/signed-upload', requirePermission('create'), async (req, res) => {
+  try {
+    const { filename, folder = 'general', category = 'video', mimeType = 'video/mp4', sizeBytes = 0 } = req.body || {};
+    if (!filename) {
+      res.status(400).json({ ok: false, error: 'filename is required.' });
+      return;
     }
+    const cfg = getSupabaseStorageConfig();
+    if (!cfg.enabled) {
+      res.status(400).json({ ok: false, error: 'Supabase Storage is not configured.' });
+      return;
+    }
+    const safeName = `${Date.now()}_${String(filename).replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+    const objectPath = `${folder}/${safeName}`;
+    const bucket = folder === 'private' ? cfg.privateBucket : cfg.mediaBucket;
+    const signed = await createSignedUploadUrl(bucket, objectPath);
+    const id = newId('med');
+    await execute(
+      `INSERT INTO media_assets (id, filename, url, webp_url, mime_type, size_bytes, folder, category, alt_text)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, filename, signed.publicUrl, signed.publicUrl, mimeType, Number(sizeBytes), folder, category, filename]
+    );
+    res.status(201).json({ ok: true, id, ...signed });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'Failed to create signed upload URL.' });
   }
-
-  db.prepare(
-    `INSERT INTO media_assets (id, filename, url, webp_url, mime_type, size_bytes, folder, category, alt_text)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(id, req.file.originalname, url, url, req.file.mimetype, req.file.size, folder, category, altText);
-
-  writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'media_uploaded', entityType: 'media', entityId: id });
-  res.status(201).json({ ok: true, id, url, filename: req.file.originalname });
 });
 
-adminRouter.delete('/media/:id', requirePermission('delete'), (req, res) => {
-  const db = getDb();
-  const asset = db.prepare(`SELECT url FROM media_assets WHERE id = ?`).get(pStr(req.params.id)) as any;
+adminRouter.post('/media/upload', requirePermission('create'), upload.single('file'), async (req, res) => {
+  try {
+    if (!req.file) {
+      res.status(400).json({ ok: false, error: 'No file uploaded.' });
+      return;
+    }
+    const id = newId('med');
+    const safeName = `${Date.now()}_${req.file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
+    const folder = String(req.body?.folder || 'general');
+    const category = String(req.body?.category || 'image');
+    const altText = String(req.body?.altText || req.file.originalname);
+    const stCfg = getSupabaseStorageConfig();
+
+    let url = `/uploads/media/${req.file.filename || safeName}`;
+    if (req.file.buffer) {
+      if (stCfg.enabled) {
+        const targetBucket = folder === 'private' ? stCfg.privateBucket : stCfg.mediaBucket;
+        url = await uploadToSupabaseBucket(targetBucket, req.file.buffer, `${folder}/${safeName}`, req.file.mimetype);
+      } else {
+        fs.mkdirSync(uploadsDir, { recursive: true });
+        fs.writeFileSync(path.join(uploadsDir, safeName), req.file.buffer);
+        url = `/uploads/media/${safeName}`;
+      }
+    }
+
+    await execute(
+      `INSERT INTO media_assets (id, filename, url, webp_url, mime_type, size_bytes, folder, category, alt_text)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, req.file.originalname, url, url, req.file.mimetype, req.file.size, folder, category, altText]
+    );
+
+    await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'media_uploaded', entityType: 'media', entityId: id });
+    res.status(201).json({ ok: true, id, url, filename: req.file.originalname });
+  } catch (err: any) {
+    res.status(500).json({ ok: false, error: err?.message || 'Media upload failed.' });
+  }
+});
+
+adminRouter.delete('/media/:id', requirePermission('delete'), async (req, res) => {
+  const asset = await queryOne<any>(`SELECT url, folder FROM media_assets WHERE id = ?`, [pStr(req.params.id)]);
   if (!asset) {
     res.status(404).json({ ok: false, error: 'Asset not found.' });
     return;
   }
-  // Protect assets referenced by published products or projects
-  const inProd = db.prepare(`SELECT id FROM products WHERE hero_image = ? AND is_deleted = 0`).get(asset.url);
-  const inProj = db.prepare(`SELECT id FROM projects WHERE image = ? AND is_deleted = 0`).get(asset.url);
+  const inProd = await queryOne(`SELECT id FROM products WHERE hero_image = ? AND is_deleted = 0`, [asset.url]);
+  const inProj = await queryOne(`SELECT id FROM projects WHERE image = ? AND is_deleted = 0`, [asset.url]);
   if (inProd || inProj) {
     res.status(409).json({ ok: false, error: 'Cannot delete media asset currently referenced by published products or projects.' });
     return;
   }
-  db.prepare(`UPDATE media_assets SET is_deleted = 1 WHERE id = ?`).run(pStr(req.params.id));
+  await execute(`UPDATE media_assets SET is_deleted = 1 WHERE id = ?`, [pStr(req.params.id)]);
+  const stCfg = getSupabaseStorageConfig();
+  if (stCfg.enabled && String(asset.url).includes('/storage/v1/object/')) {
+    await deleteFromSupabaseBucket(asset.folder === 'private' ? stCfg.privateBucket : stCfg.mediaBucket, asset.url);
+  }
   res.json({ ok: true });
 });
 
 // ── 8. CUSTOM TEMPLATES & CUSTOM FIELDS ────────────────────────────────────
-adminRouter.get('/templates', requirePermission('view'), (_req, res) => {
-  const db = getDb();
-  const templates = db.prepare(`SELECT * FROM custom_templates ORDER BY updated_at DESC`).all().map((t: any) => ({
-    ...t,
-    config: parseJson(t.config_json, {}),
-  }));
-  res.json({ ok: true, templates });
+adminRouter.get('/templates', requirePermission('view'), async (_req, res) => {
+  const rows = await queryAll<any>(`SELECT * FROM custom_templates ORDER BY updated_at DESC`);
+  res.json({ ok: true, templates: rows.map((t: any) => ({ ...t, config: parseJson(t.config_json, {}) })) });
 });
 
-adminRouter.post('/templates', requirePermission('create'), (req, res) => {
+adminRouter.post('/templates', requirePermission('create'), async (req, res) => {
   const { name, category, scope = 'component', config, isGlobal = false } = req.body || {};
   if (!name || !category) {
     res.status(400).json({ ok: false, error: 'Template name and category are required.' });
     return;
   }
-  const db = getDb();
   const id = newId('tpl');
-  db.prepare(`INSERT INTO custom_templates (id, name, category, scope, config_json, is_global) VALUES (?, ?, ?, ?, ?, ?)`).run(
-    id,
-    name,
-    category,
-    scope,
-    JSON.stringify(config || {}),
-    isGlobal ? 1 : 0
-  );
+  await execute(`INSERT INTO custom_templates (id, name, category, scope, config_json, is_global) VALUES (?, ?, ?, ?, ?, ?)`, [
+    id, name, category, scope, JSON.stringify(config || {}), isGlobal ? 1 : 0,
+  ]);
   res.status(201).json({ ok: true, id });
 });
 
-adminRouter.get('/custom-fields', requirePermission('view'), (_req, res) => {
-  const db = getDb();
-  res.json({ ok: true, fields: db.prepare(`SELECT * FROM custom_field_definitions ORDER BY sort_order ASC`).all() });
+adminRouter.get('/custom-fields', requirePermission('view'), async (_req, res) => {
+  const fields = await queryAll(`SELECT * FROM custom_field_definitions ORDER BY sort_order ASC`);
+  res.json({ ok: true, fields });
 });
 
-adminRouter.post('/custom-fields', requirePermission('create'), (req, res) => {
+adminRouter.post('/custom-fields', requirePermission('create'), async (req, res) => {
   const { entityType, fieldKey, label, fieldType, description, placeholder, required } = req.body || {};
   if (!entityType || !fieldKey || !label || !fieldType) {
     res.status(400).json({ ok: false, error: 'entityType, fieldKey, label, and fieldType are required.' });
     return;
   }
-  const db = getDb();
   const id = newId('cf');
-  db.prepare(
+  await execute(
     `INSERT INTO custom_field_definitions (id, entity_type, field_key, label, field_type, description, placeholder, required)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
-  ).run(id, entityType, slugify(fieldKey), label, fieldType, description || '', placeholder || '', required ? 1 : 0);
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+    [id, entityType, slugify(fieldKey), label, fieldType, description || '', placeholder || '', required ? 1 : 0]
+  );
   res.status(201).json({ ok: true, id });
 });
 
 // ── 9. CRM ENQUIRIES & ANALYTICS ───────────────────────────────────────────
-adminRouter.get('/enquiries/notifications', requirePermission('view'), (_req, res) => {
-  const db = getDb();
-  const unread = ((db.prepare(`SELECT COUNT(*) as c FROM enquiries WHERE is_read = 0 AND is_deleted = 0 AND is_test = 0`).get() as any)?.c as number) || 0;
-  const newDemos = ((db.prepare(`SELECT COUNT(*) as c FROM enquiries WHERE enquiry_type = 'demo' AND is_read = 0 AND is_deleted = 0 AND is_test = 0`).get() as any)?.c as number) || 0;
-  const recent = db.prepare(`SELECT id, name, service, enquiry_type, created_at FROM enquiries WHERE is_read = 0 AND is_deleted = 0 AND is_test = 0 ORDER BY created_at DESC LIMIT 8`).all();
-  res.json({ ok: true, unread, newDemos, recent });
+adminRouter.get('/enquiries/notifications', requirePermission('view'), async (_req, res) => {
+  const [unreadRow, demoRow, recent] = await Promise.all([
+    queryOne<any>(`SELECT COUNT(*)::int as c FROM enquiries WHERE is_read = 0 AND is_deleted = 0 AND is_test = 0`),
+    queryOne<any>(`SELECT COUNT(*)::int as c FROM enquiries WHERE enquiry_type = 'demo' AND is_read = 0 AND is_deleted = 0 AND is_test = 0`),
+    queryAll(`SELECT id, name, service, enquiry_type, created_at FROM enquiries WHERE is_read = 0 AND is_deleted = 0 AND is_test = 0 ORDER BY created_at DESC LIMIT 8`),
+  ]);
+  res.json({ ok: true, unread: unreadRow?.c || 0, newDemos: demoRow?.c || 0, recent });
 });
 
-adminRouter.get('/enquiries', requirePermission('view'), (req, res) => {
-  const db = getDb();
+adminRouter.get('/enquiries', requirePermission('view'), async (req, res) => {
   const includeTests = req.query.includeTests === 'true';
   const showArchived = req.query.archived === 'true';
   const showDeleted = req.query.deleted === 'true';
-  const enquiries = db
-    .prepare(
-      `SELECT * FROM enquiries
-       WHERE is_deleted = ? AND is_archived = ? ${includeTests ? '' : 'AND is_test = 0'}
-       ORDER BY created_at DESC`
-    )
-    .all(showDeleted ? 1 : 0, showArchived ? 1 : 0)
-    .map((e: any) => ({
-      ...e,
-      communicationHistory: parseJson(e.communication_history_json, []),
-      notes: db.prepare(`SELECT n.*, u.full_name as author_name FROM lead_notes n LEFT JOIN admin_users u ON u.id = n.author_id WHERE n.enquiry_id = ? ORDER BY n.created_at DESC`).all(e.id),
-    }));
+  const rows = await queryAll<any>(
+    `SELECT * FROM enquiries
+     WHERE is_deleted = ? AND is_archived = ? ${includeTests ? '' : 'AND is_test = 0'}
+     ORDER BY created_at DESC`,
+    [showDeleted ? 1 : 0, showArchived ? 1 : 0]
+  );
+  const enquiries = await Promise.all(
+    rows.map(async (e: any) => {
+      const notes = await queryAll(
+        `SELECT n.*, u.full_name as author_name FROM lead_notes n LEFT JOIN admin_users u ON u.id = n.author_id WHERE n.enquiry_id = ? ORDER BY n.created_at DESC`,
+        [e.id]
+      );
+      return {
+        ...e,
+        communicationHistory: parseJson(e.communication_history_json, []),
+        notes,
+      };
+    })
+  );
   res.json({ ok: true, enquiries });
 });
 
-adminRouter.patch('/enquiries/:id', requirePermission('edit'), (req, res) => {
+adminRouter.patch('/enquiries/:id', requirePermission('edit'), async (req, res) => {
   const { leadStatus, assignedTo, note, isRead, isArchived, followUpDate, logAction } = req.body || {};
   const id = pStr(req.params.id);
-  const db = getDb();
-  const existing = db.prepare(`SELECT * FROM enquiries WHERE id = ?`).get(id) as any;
+  const existing = await queryOne<any>(`SELECT * FROM enquiries WHERE id = ?`, [id]);
   if (!existing) {
     res.status(404).json({ ok: false, error: 'Enquiry not found.' });
     return;
@@ -1078,7 +1089,7 @@ adminRouter.patch('/enquiries/:id', requirePermission('edit'), (req, res) => {
     history.unshift({ at: new Date().toISOString(), actor: req.user!.email, action: String(logAction) });
   }
 
-  db.prepare(
+  await execute(
     `UPDATE enquiries SET
       lead_status = COALESCE(?, lead_status),
       assigned_to = COALESCE(?, assigned_to),
@@ -1086,121 +1097,122 @@ adminRouter.patch('/enquiries/:id', requirePermission('edit'), (req, res) => {
       is_archived = COALESCE(?, is_archived),
       follow_up_date = COALESCE(?, follow_up_date),
       communication_history_json = ?,
-      updated_at = datetime('now')
-     WHERE id = ?`
-  ).run(
-    leadStatus || null,
-    assignedTo !== undefined ? assignedTo : null,
-    isRead !== undefined ? (isRead ? 1 : 0) : null,
-    isArchived !== undefined ? (isArchived ? 1 : 0) : null,
-    followUpDate !== undefined ? followUpDate : null,
-    JSON.stringify(history.slice(0, 50)),
-    id
+      updated_at = CURRENT_TIMESTAMP::TEXT
+     WHERE id = ?`,
+    [
+      leadStatus || null,
+      assignedTo !== undefined ? assignedTo : null,
+      isRead !== undefined ? (isRead ? 1 : 0) : null,
+      isArchived !== undefined ? (isArchived ? 1 : 0) : null,
+      followUpDate !== undefined ? followUpDate : null,
+      JSON.stringify(history.slice(0, 50)),
+      id,
+    ]
   );
 
   if (note) {
-    db.prepare(`INSERT INTO lead_notes (id, enquiry_id, author_id, note) VALUES (?, ?, ?, ?)`).run(
-      newId('note'),
-      id,
-      req.user!.id,
-      note
-    );
+    await execute(`INSERT INTO lead_notes (id, enquiry_id, author_id, note) VALUES (?, ?, ?, ?)`, [
+      newId('note'), id, req.user!.id, note,
+    ]);
   }
   res.json({ ok: true });
 });
 
-adminRouter.delete('/enquiries/:id', requirePermission('delete'), (req, res) => {
+adminRouter.delete('/enquiries/:id', requirePermission('delete'), async (req, res) => {
   const id = pStr(req.params.id);
-  getDb().prepare(`UPDATE enquiries SET is_deleted = 1 WHERE id = ?`).run(id);
-  writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'enquiry_deleted', entityType: 'enquiry', entityId: id });
+  await execute(`UPDATE enquiries SET is_deleted = 1 WHERE id = ?`, [id]);
+  await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'enquiry_deleted', entityType: 'enquiry', entityId: id });
   res.json({ ok: true });
 });
 
-adminRouter.post('/enquiries/:id/restore', requirePermission('restore'), (req, res) => {
+adminRouter.post('/enquiries/:id/restore', requirePermission('restore'), async (req, res) => {
   const id = pStr(req.params.id);
-  getDb().prepare(`UPDATE enquiries SET is_deleted = 0, is_archived = 0 WHERE id = ?`).run(id);
+  await execute(`UPDATE enquiries SET is_deleted = 0, is_archived = 0 WHERE id = ?`, [id]);
   res.json({ ok: true });
 });
 
-adminRouter.get('/analytics', requirePermission('view'), (req, res) => {
-  const db = getDb();
+adminRouter.get('/analytics', requirePermission('view'), async (req, res) => {
   const range = String(req.query.range || '30d');
   const includeTests = req.query.includeTests === 'true';
   const days = range === 'today' ? 1 : range === '7d' ? 7 : range === '90d' ? 90 : range === 'all' ? 3650 : 30;
-  const dateFilter = `created_at >= datetime('now', '-${days} days')`;
+  const dateFilter = `(created_at::timestamptz) >= NOW() - INTERVAL '${days} days'`;
   const testFilter = includeTests ? '1=1' : 'is_test = 0';
 
-  const byType = db.prepare(`SELECT event_type, COUNT(*) as count FROM analytics_events WHERE ${dateFilter} AND ${testFilter} GROUP BY event_type`).all();
-  const byDevice = db.prepare(`SELECT COALESCE(device_category, 'desktop') as device_category, COUNT(*) as count FROM analytics_events WHERE ${dateFilter} AND ${testFilter} GROUP BY device_category`).all();
-  const dailyTrend = db.prepare(`SELECT substr(created_at, 1, 10) as day, COUNT(*) as views FROM analytics_events WHERE ${dateFilter} AND ${testFilter} GROUP BY day ORDER BY day ASC`).all();
-  const topPages = db.prepare(`SELECT path, COUNT(*) as views FROM analytics_events WHERE event_type = 'page_view' AND ${dateFilter} AND ${testFilter} GROUP BY path ORDER BY views DESC LIMIT 10`).all();
-  const topProducts = db.prepare(`SELECT entity_slug, COUNT(*) as views FROM analytics_events WHERE event_type = 'product_view' AND entity_slug IS NOT NULL AND ${dateFilter} AND ${testFilter} GROUP BY entity_slug ORDER BY views DESC`).all();
-  const topProjects = db.prepare(`SELECT entity_slug, COUNT(*) as views FROM analytics_events WHERE event_type = 'project_view' AND entity_slug IS NOT NULL AND ${dateFilter} AND ${testFilter} GROUP BY entity_slug ORDER BY views DESC`).all();
-  const recent = db.prepare(`SELECT * FROM analytics_events WHERE ${dateFilter} AND ${testFilter} ORDER BY created_at DESC LIMIT 30`).all();
+  const [byType, byDevice, dailyTrend, topPages, topProducts, topProjects, recent, crmFunnel, sessRow] = await Promise.all([
+    queryAll(`SELECT event_type, COUNT(*)::int as count FROM analytics_events WHERE ${dateFilter} AND ${testFilter} GROUP BY event_type`),
+    queryAll(`SELECT COALESCE(device_category, 'desktop') as device_category, COUNT(*)::int as count FROM analytics_events WHERE ${dateFilter} AND ${testFilter} GROUP BY device_category`),
+    queryAll(`SELECT substr(created_at, 1, 10) as day, COUNT(*)::int as views FROM analytics_events WHERE ${dateFilter} AND ${testFilter} GROUP BY day ORDER BY day ASC`),
+    queryAll(`SELECT path, COUNT(*)::int as views FROM analytics_events WHERE event_type = 'page_view' AND ${dateFilter} AND ${testFilter} GROUP BY path ORDER BY views DESC LIMIT 10`),
+    queryAll(`SELECT entity_slug, COUNT(*)::int as views FROM analytics_events WHERE event_type = 'product_view' AND entity_slug IS NOT NULL AND ${dateFilter} AND ${testFilter} GROUP BY entity_slug ORDER BY views DESC`),
+    queryAll(`SELECT entity_slug, COUNT(*)::int as views FROM analytics_events WHERE event_type = 'project_view' AND entity_slug IS NOT NULL AND ${dateFilter} AND ${testFilter} GROUP BY entity_slug ORDER BY views DESC`),
+    queryAll(`SELECT * FROM analytics_events WHERE ${dateFilter} AND ${testFilter} ORDER BY created_at DESC LIMIT 30`),
+    queryAll(`SELECT lead_status, COUNT(*)::int as count FROM enquiries WHERE is_deleted = 0 ${includeTests ? '' : 'AND is_test = 0'} GROUP BY lead_status`),
+    queryOne<any>(`SELECT COUNT(DISTINCT COALESCE(session_id, id))::int as c FROM analytics_events WHERE ${dateFilter} AND ${testFilter}`),
+  ]);
 
-  const crmFunnel = db.prepare(`SELECT lead_status, COUNT(*) as count FROM enquiries WHERE is_deleted = 0 ${includeTests ? '' : 'AND is_test = 0'} GROUP BY lead_status`).all();
-  const uniqueSessions = ((db.prepare(`SELECT COUNT(DISTINCT COALESCE(session_id, id)) as c FROM analytics_events WHERE ${dateFilter} AND ${testFilter}`).get() as any)?.c as number) || 0;
-
-  res.json({ ok: true, range, uniqueSessions, byType, byDevice, dailyTrend, topPages, topProducts, topProjects, crmFunnel, recent });
+  res.json({ ok: true, range, uniqueSessions: sessRow?.c || 0, byType, byDevice, dailyTrend, topPages, topProducts, topProjects, crmFunnel, recent });
 });
 
-// ── 10. SECURITY, USERS, AUDIT LOGS & INTEGRATIONS ─────────────────────────
-adminRouter.get('/security/overview', requirePermission('manage_users'), (_req, res) => {
-  const db = getDb();
-  const users = db
-    .prepare(
+// ── 10. SECURITY, USERS, AUDIT LOGS & BACKUP ───────────────────────────────
+adminRouter.get('/security/overview', requirePermission('manage_users'), async (_req, res) => {
+  const [users, roles, auditLogs] = await Promise.all([
+    queryAll(
       `SELECT u.id, u.email, u.full_name, u.mfa_enabled, u.is_active, u.last_login_at, u.created_at,
-       GROUP_CONCAT(r.slug) as roles
+       STRING_AGG(r.slug, ',') as roles
        FROM admin_users u
        LEFT JOIN admin_user_roles aur ON aur.user_id = u.id
        LEFT JOIN roles r ON r.id = aur.role_id
        GROUP BY u.id`
-    )
-    .all();
-  const roles = db.prepare(`SELECT * FROM roles`).all();
-  const auditLogs = db.prepare(`SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 50`).all();
+    ),
+    queryAll(`SELECT * FROM roles`),
+    queryAll(`SELECT * FROM audit_logs ORDER BY created_at DESC LIMIT 50`),
+  ]);
+  const st = getSupabaseStorageConfig();
   const integrations = {
-    database: { provider: 'SQLite (Local) / Supabase PostgreSQL (Production)', configured: true },
+    database: { provider: 'Supabase PostgreSQL', configured: Boolean(process.env.DATABASE_URL) },
     resendEmail: { configured: Boolean(process.env.RESEND_API_KEY), from: process.env.CONTACT_EMAIL_FROM || 'Not configured' },
     whatsapp: { configured: Boolean(process.env.WHATSAPP_NUMBERS || '916381337271'), masked: '91******7271' },
-    supabase: { configured: Boolean(process.env.VITE_SUPABASE_URL) },
+    supabaseStorage: { configured: st.enabled, mediaBucket: st.mediaBucket, privateBucket: st.privateBucket },
   };
   res.json({ ok: true, users, roles, auditLogs, integrations });
 });
 
-adminRouter.post('/security/users', requirePermission('manage_users'), (req, res) => {
+adminRouter.post('/security/users', requirePermission('manage_users'), async (req, res) => {
   const { email, fullName, password, roleSlug } = req.body || {};
   if (!email || !fullName || !password || !roleSlug) {
     res.status(400).json({ ok: false, error: 'email, fullName, password, and roleSlug are required.' });
     return;
   }
-  const db = getDb();
-  const role = db.prepare(`SELECT id FROM roles WHERE slug = ?`).get(roleSlug) as any;
+  const role = await queryOne<any>(`SELECT id FROM roles WHERE slug = ?`, [roleSlug]);
   if (!role) {
     res.status(400).json({ ok: false, error: 'Invalid role.' });
     return;
   }
   const userId = newId('usr');
-  db.prepare(`INSERT INTO admin_users (id, email, full_name, password_hash, is_active) VALUES (?, ?, ?, ?, 1)`).run(
-    userId,
-    email.trim().toLowerCase(),
-    fullName.trim(),
-    hashPassword(password)
-  );
-  db.prepare(`INSERT INTO admin_user_roles (user_id, role_id) VALUES (?, ?)`).run(userId, role.id);
-  writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'admin_user_invited', entityType: 'user', entityId: userId });
+  await execute(`INSERT INTO admin_users (id, email, full_name, password_hash, is_active) VALUES (?, ?, ?, ?, 1)`, [
+    userId, email.trim().toLowerCase(), fullName.trim(), hashPassword(password),
+  ]);
+  await execute(`INSERT INTO admin_user_roles (user_id, role_id) VALUES (?, ?)`, [userId, role.id]);
+  await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'admin_user_invited', entityType: 'user', entityId: userId });
   res.status(201).json({ ok: true, id: userId });
 });
 
-adminRouter.get('/backup/export', requirePermission('export'), (_req, res) => {
-  const db = getDb();
-  const snapshot = {
-    exportedAt: new Date().toISOString(),
-    pages: db.prepare(`SELECT * FROM pages`).all(),
-    products: db.prepare(`SELECT * FROM products`).all(),
-    projects: db.prepare(`SELECT * FROM projects`).all(),
-    services: db.prepare(`SELECT * FROM services`).all(),
-    settings: db.prepare(`SELECT * FROM system_settings`).all(),
-  };
-  res.json({ ok: true, snapshot });
+adminRouter.get('/backup/export', requirePermission('export'), async (req, res) => {
+  const [pages, products, projects, services, settings] = await Promise.all([
+    queryAll(`SELECT * FROM pages`),
+    queryAll(`SELECT * FROM products`),
+    queryAll(`SELECT * FROM projects`),
+    queryAll(`SELECT * FROM services`),
+    queryAll(`SELECT * FROM system_settings`),
+  ]);
+  const snapshot = { exportedAt: new Date().toISOString(), pages, products, projects, services, settings };
+  const st = getSupabaseStorageConfig();
+  let signedUrl: string | undefined;
+  if (st.enabled) {
+    const objectPath = `backups/zentro-backup-${Date.now()}.json`;
+    await uploadToSupabaseBucket(st.privateBucket, Buffer.from(JSON.stringify(snapshot, null, 2)), objectPath, 'application/json');
+    signedUrl = await createSignedDownloadUrl(st.privateBucket, objectPath, 3600);
+  }
+  await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'backup_exported', entityType: 'backup' });
+  res.json({ ok: true, snapshot, signedUrl });
 });

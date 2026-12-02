@@ -3,8 +3,9 @@ import express from 'express';
 import cors from 'cors';
 import helmet from 'helmet';
 import path from 'node:path';
-import { getDb, getDbPath } from './db/schema.js';
-import { restoreDbFromCloud, persistDbToCloud, getSupabaseConfig } from './db/cloudSync.js';
+import { initPgSchema } from './db/schema.js';
+import { queryOne } from './db/pg.js';
+import { getSupabaseStorageConfig } from './utils/supabaseStorage.js';
 import { runSeed } from './db/seed.js';
 import { authRouter } from './routes/auth.js';
 import { publicRouter } from './routes/public.js';
@@ -38,28 +39,42 @@ app.use(
 );
 app.use(express.json({ limit: '10mb' }));
 
-// Serve uploaded media locally or from /tmp fallback
-const staticUploads = process.env.VERCEL ? '/tmp/zentro-uploads' : path.resolve(process.cwd(), 'uploads');
-app.use('/uploads', express.static(staticUploads));
-
-// Write-through cloud persistence for mutating requests on Vercel serverless
-app.use((req, res, next) => {
-  if (process.env.VERCEL && getSupabaseConfig().enabled && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method)) {
-    res.on('finish', () => {
-      if (res.statusCode < 400) {
-        persistDbToCloud(getDbPath()).catch(() => {});
-      }
-    });
+// Simple IP rate limiting on auth login endpoint
+const loginAttempts = new Map<string, number[]>();
+app.use('/api/auth/login', (req, res, next) => {
+  if (req.method !== 'POST') return next();
+  const ip = String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || 'unknown');
+  const now = Date.now();
+  const recent = (loginAttempts.get(ip) || []).filter((t) => now - t < 10 * 60 * 1000);
+  if (recent.length >= 25) {
+    res.status(429).json({ ok: false, error: 'Too many login attempts. Please try again later.' });
+    return;
   }
+  recent.push(now);
+  loginAttempts.set(ip, recent);
   next();
 });
 
-app.get('/api/health', (_req, res) => {
-  res.json({
-    ok: true,
+// Serve static local uploads only during local non-Vercel development
+if (!process.env.VERCEL) {
+  app.use('/uploads', express.static(path.resolve(process.cwd(), 'uploads')));
+}
+
+app.get('/api/health', async (_req, res) => {
+  let dbConnected = false;
+  try {
+    const ping = await queryOne<{ ok: number }>(`SELECT 1 AS ok`);
+    dbConnected = ping?.ok === 1;
+  } catch {
+    dbConnected = false;
+  }
+  const st = getSupabaseStorageConfig();
+  res.status(dbConnected ? 200 : 503).json({
+    ok: dbConnected,
     service: 'zentro-networks-2.0-api',
     runtime: process.env.VERCEL ? 'vercel-serverless' : 'node-server',
-    cloudPersistence: getSupabaseConfig().enabled ? 'supabase-storage-sync' : 'local-sqlite',
+    database: dbConnected ? 'supabase-postgresql' : 'disconnected',
+    storage: st.enabled ? `supabase-storage (${st.mediaBucket}, ${st.privateBucket})` : 'local-disk',
     timestamp: new Date().toISOString(),
   });
 });
@@ -75,10 +90,7 @@ let readyPromise: Promise<void> | null = null;
 export function ensureReady(): Promise<void> {
   if (!readyPromise) {
     readyPromise = (async () => {
-      if (process.env.VERCEL && getSupabaseConfig().enabled) {
-        await restoreDbFromCloud(getDbPath());
-      }
-      getDb();
+      await initPgSchema();
       await runSeed();
     })();
   }
@@ -89,7 +101,7 @@ if (!process.env.VERCEL) {
   ensureReady()
     .then(() => {
       app.listen(PORT, () => {
-        console.log(`[ZENTRO API] Running on http://localhost:${PORT}`);
+        console.log(`[ZENTRO API] Running on http://localhost:${PORT} (PostgreSQL + Supabase Storage)`);
       });
     })
     .catch((err) => {

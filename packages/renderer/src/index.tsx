@@ -192,7 +192,7 @@ export const ComponentRenderer: React.FC<{
   // ── 1. CLEAN HERO BANNERS (NO overlapping network nodes/lines) ─────────────
   if (category === 'hero-banners') {
     const isSplit = templateId.includes('2') || templateId.includes('split');
-    const isCentered = templateId.includes('3') || templateId.includes('6') || templateId.includes('center');
+    const isCentered = !isSplit;
 
     return (
       <section className="relative overflow-hidden bg-[#040C0D] text-white py-12 sm:py-16 lg:py-20 border-b border-[#00A99D]/15">
@@ -210,7 +210,7 @@ export const ComponentRenderer: React.FC<{
           <div className={isSplit ? 'grid grid-cols-1 lg:grid-cols-12 gap-8 items-center' : ''}>
             <motion.div
               {...motionProps}
-              className={`${isSplit ? 'lg:col-span-7' : isCentered ? 'max-w-3xl mx-auto text-center' : 'max-w-4xl'} space-y-5`}
+              className={`${isSplit ? 'lg:col-span-7' : 'max-w-3xl mx-auto text-center'} space-y-5`}
             >
               <div className={`flex items-center gap-4 ${isCentered ? 'justify-center' : ''}`}>
                 <ZentroLogo placement="hero" size="md" animated="glow" />
@@ -218,10 +218,10 @@ export const ComponentRenderer: React.FC<{
               {props.eyebrow && (
                 <p className="font-mono zentro-eyebrow text-[#00A99D]">{props.eyebrow}</p>
               )}
-              <h1 className="zentro-hero-heading text-white">
+              <h1 className={`zentro-hero-heading text-white ${isCentered ? 'mx-auto' : ''}`}>
                 {props.headline || "Building Digital Solutions. Creating What's Next."}
               </h1>
-              <p className="zentro-body text-[#B6C7C5]">
+              <p className={`zentro-body text-[#B6C7C5] ${isCentered ? 'mx-auto' : ''}`}>
                 {props.subheadline}
               </p>
               <div className={`flex flex-wrap gap-3 pt-1 ${isCentered ? 'justify-center' : ''}`}>

@@ -4,6 +4,7 @@ import { ArrowDown, ArrowUp, Box, Copy, Edit3, FolderKanban, Plus, Save, Trash2,
 import { slugify } from '@zentro/utilities';
 import { apiFetch } from '../lib/api';
 import { MediaPicker } from '../components/MediaPicker';
+import { useFeedback } from '../components/FeedbackContext';
 
 const PRODUCT_19_STAGES = [
   '1. Identity & URL', '2. Branding & Hero', '3. Problem & Solution', '4. Architecture',
@@ -22,6 +23,7 @@ const CUSTOM_FIELD_TYPES = [
 
 export const ProductsProjectsPage: React.FC<{ tab: 'products' | 'theatre' | 'projects' }> = ({ tab }) => {
   const qc = useQueryClient();
+  const toast = useFeedback();
   const { data: prodRes } = useQuery({ queryKey: ['admin-products'], queryFn: () => apiFetch('/api/admin/products') });
   const { data: projRes } = useQuery({ queryKey: ['admin-projects'], queryFn: () => apiFetch('/api/admin/projects') });
   const { data: cfRes } = useQuery({ queryKey: ['admin-custom-fields'], queryFn: () => apiFetch('/api/admin/custom-fields') });
@@ -97,6 +99,7 @@ export const ProductsProjectsPage: React.FC<{ tab: 'products' | 'theatre' | 'pro
         }),
       });
       setMsg(`Saved updates to "${editingProd.name}".`);
+      toast.success('Product Saved', `Updated "${editingProd.name}".`);
       qc.invalidateQueries({ queryKey: ['admin-products'] });
       setEditingProd(null);
     } catch (error: any) {

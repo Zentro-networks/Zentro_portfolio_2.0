@@ -196,8 +196,11 @@ export const PreviewPublishingPage: React.FC<{ mode?: 'preview' | 'publishing' }
       <div className="rounded-xl bg-white border border-[#D6E6E4] p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div className="text-xs space-y-1">
+            <div className="font-bold text-[#172524]">
+              {systemRoute ? systemRoute.label : `${activePage?.title || 'Homepage'} (/${activePage?.slug || 'home'})`}
+            </div>
             <div className="font-mono text-[#087F7B]">
-              DRAFT REVISION: {activePage?.draft_revision_id} · HASH: {activePage?.draft_hash}
+              STATUS: {activePage?.status || 'published'} · DRAFT REV: {activePage?.draft_revision_id || 'live'} · PUB REV: {activePage?.published_revision_id || 'live'} · UPDATED: {activePage?.updated_at ? String(activePage.updated_at).slice(0, 16) : 'live'}
             </div>
             <div className="text-[#526160]">
               Backend Gate Status:{' '}

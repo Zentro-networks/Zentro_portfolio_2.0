@@ -23,7 +23,7 @@ export type PreviewDeviceKey =
 
 const DEVICES: Record<PreviewDeviceKey, { label: string; width: number; height: number; icon: React.ComponentType<any> }> = {
   desktop: { label: 'Desktop', width: 1440, height: 900, icon: Monitor },
-  laptop: { label: 'Laptop', width: 1280, height: 800, icon: Laptop },
+  laptop: { label: 'Laptop', width: 1366, height: 768, icon: Laptop },
   'tablet-portrait': { label: 'Tablet Portrait', width: 768, height: 1024, icon: Tablet },
   'tablet-landscape': { label: 'Tablet Landscape', width: 1024, height: 768, icon: Tablet },
   'mobile-portrait': { label: 'Mobile Portrait', width: 390, height: 844, icon: Smartphone },

@@ -123,7 +123,7 @@ code, pre, .font-mono {
 }
 
 .zentro-page-heading {
-  font-size: clamp(1.5rem, 1.25rem + 0.9vw, 2.25rem); /* 24px -> 36px */
+  font-size: clamp(1.4375rem, 1.25rem + 0.8vw, 2.25rem); /* 23px -> 36px */
   line-height: 1.18;
   letter-spacing: -0.015em;
   word-spacing: normal;
@@ -132,7 +132,7 @@ code, pre, .font-mono {
 }
 
 .zentro-section-heading {
-  font-size: clamp(1.25rem, 1.1rem + 0.6vw, 1.75rem); /* 20px -> 28px */
+  font-size: clamp(1.25rem, 1.15rem + 0.45vw, 1.75rem); /* 20px -> 28px */
   line-height: 1.24;
   letter-spacing: -0.01em;
   word-spacing: normal;
@@ -141,7 +141,7 @@ code, pre, .font-mono {
 }
 
 .zentro-card-heading {
-  font-size: clamp(0.9375rem, 0.9rem + 0.25vw, 1.1875rem); /* 15px -> 19px */
+  font-size: clamp(0.9375rem, 0.9rem + 0.25vw, 1.25rem); /* 15px -> 20px */
   line-height: 1.32;
   letter-spacing: -0.005em;
   word-spacing: normal;
@@ -149,8 +149,8 @@ code, pre, .font-mono {
 }
 
 .zentro-body {
-  font-size: clamp(0.875rem, 0.85rem + 0.15vw, 1rem); /* 14px -> 16px */
-  line-height: 1.6;
+  font-size: clamp(0.875rem, 0.85rem + 0.12vw, 1rem); /* 14px -> 16px */
+  line-height: 1.68;
   letter-spacing: 0;
   word-spacing: normal;
   max-width: 65ch;
@@ -164,9 +164,10 @@ code, pre, .font-mono {
   text-transform: uppercase;
 }
 
-/* Consistent Interactive Card Highlighting, Touch Pulse & Reduced Motion (Change 03) */
+/* Consistent Interactive Card Highlighting, Touch Pulse & Reduced Motion (Change 03 & 20) */
 .zentro-interactive,
-.zentro-card-interactive {
+.zentro-card-interactive,
+.zentro-interactive-dark {
   transition: border-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
               box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
               transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
@@ -175,9 +176,10 @@ code, pre, .font-mono {
 }
 
 .zentro-interactive:hover,
-.zentro-card-interactive:hover {
+.zentro-card-interactive:hover,
+.zentro-interactive-dark:hover {
   border-color: #00A99D;
-  box-shadow: 0 14px 30px -8px rgba(0, 169, 157, 0.2), 0 4px 12px -4px rgba(4, 12, 13, 0.08);
+  box-shadow: 0 14px 30px -8px rgba(0, 169, 157, 0.24), 0 4px 12px -4px rgba(4, 12, 13, 0.12);
   transform: translateY(-3px);
 }
 
@@ -185,18 +187,25 @@ code, pre, .font-mono {
   background-color: #F9FCFB;
 }
 
-.zentro-card-interactive .zentro-card-icon {
+.zentro-interactive-dark:hover {
+  background-color: #0B1B1D;
+}
+
+.zentro-card-interactive .zentro-card-icon,
+.zentro-interactive-dark .zentro-card-icon {
   transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
               color 240ms cubic-bezier(0.22, 1, 0.36, 1),
               background-color 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.zentro-card-interactive:hover .zentro-card-icon {
+.zentro-card-interactive:hover .zentro-card-icon,
+.zentro-interactive-dark:hover .zentro-card-icon {
   transform: scale(1.08) translateY(-1px);
   color: #00A99D;
 }
 
-.zentro-card-interactive .zentro-card-title {
+.zentro-card-interactive .zentro-card-title,
+.zentro-interactive-dark .zentro-card-title {
   transition: color 240ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -204,8 +213,13 @@ code, pre, .font-mono {
   color: #087F7B;
 }
 
+.zentro-interactive-dark:hover .zentro-card-title {
+  color: #95F2ED;
+}
+
 .zentro-interactive:active,
-.zentro-card-interactive:active {
+.zentro-card-interactive:active,
+.zentro-interactive-dark:active {
   transform: translateY(-1px) scale(0.99);
   border-color: #00A99D;
   box-shadow: 0 8px 20px -6px rgba(0, 169, 157, 0.25);
@@ -213,25 +227,30 @@ code, pre, .font-mono {
 
 @media (hover: none) {
   .zentro-interactive:active,
-  .zentro-card-interactive:active {
-    background-color: rgba(0, 169, 157, 0.08);
+  .zentro-card-interactive:active,
+  .zentro-interactive-dark:active {
+    background-color: rgba(0, 169, 157, 0.1);
     border-color: #00A99D;
   }
 }
 
 .zentro-interactive:focus-visible,
-.zentro-card-interactive:focus-visible {
+.zentro-card-interactive:focus-visible,
+.zentro-interactive-dark:focus-visible {
   outline: 2px solid #00A99D;
   outline-offset: 2px;
   border-color: #00A99D;
-  box-shadow: 0 10px 24px -6px rgba(0, 169, 157, 0.22);
+  box-shadow: 0 10px 24px -6px rgba(0, 169, 157, 0.24);
 }
 
 @media (prefers-reduced-motion: reduce) {
   .zentro-interactive,
   .zentro-card-interactive,
+  .zentro-interactive-dark,
   .zentro-card-interactive .zentro-card-icon,
-  .zentro-card-interactive .zentro-card-title {
+  .zentro-interactive-dark .zentro-card-icon,
+  .zentro-card-interactive .zentro-card-title,
+  .zentro-interactive-dark .zentro-card-title {
     transition: none !important;
     transform: none !important;
   }

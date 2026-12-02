@@ -4,9 +4,11 @@ import { Edit3, Image as ImageIcon, Plus, Trash2, Upload, X } from 'lucide-react
 import { OFFICIAL_LOGOS, ZentroLogo, type OfficialLogoVariant } from '@zentro/ui';
 import { apiFetch } from '../lib/api';
 import { MediaPicker } from '../components/MediaPicker';
+import { useFeedback } from '../components/FeedbackContext';
 
 export const ContentMediaLogoPage: React.FC<{ tab: 'cms' | 'media' | 'brand-pwa' }> = ({ tab }) => {
   const qc = useQueryClient();
+  const toast = useFeedback();
   const { data: settingsRes } = useQuery({ queryKey: ['admin-settings'], queryFn: () => apiFetch('/api/admin/settings') });
   const { data: mediaRes } = useQuery({ queryKey: ['admin-media'], queryFn: () => apiFetch('/api/admin/media') });
   const { data: svcRes } = useQuery({ queryKey: ['admin-services'], queryFn: () => apiFetch('/api/admin/services') });
@@ -34,14 +36,17 @@ export const ContentMediaLogoPage: React.FC<{ tab: 'cms' | 'media' | 'brand-pwa'
       }),
     });
     setMsg(`Created service "${addingSvc.name}".`);
+    toast.success('Service Created', `Created service "${addingSvc.name}".`);
     setAddingSvc(null);
     qc.invalidateQueries({ queryKey: ['admin-services'] });
   };
 
   const deleteService = async (s: any) => {
-    if (!window.confirm(`Delete service "${s.name}"?`)) return;
+    const ok = await toast.confirm({ title: 'Delete Service?', message: `Delete service "${s.name}"?`, confirmLabel: 'Delete', destructive: true });
+    if (!ok) return;
     await apiFetch(`/api/admin/services/${s.id}`, { method: 'DELETE' });
     setMsg(`Deleted service "${s.name}".`);
+    toast.success('Service Deleted', `Deleted "${s.name}".`);
     qc.invalidateQueries({ queryKey: ['admin-services'] });
   };
 
@@ -53,13 +58,16 @@ export const ContentMediaLogoPage: React.FC<{ tab: 'cms' | 'media' | 'brand-pwa'
       body: JSON.stringify(addingTech),
     });
     setMsg(`Added technology "${addingTech.name}".`);
+    toast.success('Technology Added', `Added "${addingTech.name}".`);
     setAddingTech(null);
     qc.invalidateQueries({ queryKey: ['admin-tech'] });
   };
 
   const deleteTech = async (t: any) => {
-    if (!window.confirm(`Delete technology "${t.name}"?`)) return;
+    const ok = await toast.confirm({ title: 'Delete Technology?', message: `Delete technology "${t.name}"?`, confirmLabel: 'Delete', destructive: true });
+    if (!ok) return;
     await apiFetch(`/api/admin/technologies/${t.id}`, { method: 'DELETE' });
+    toast.success('Technology Deleted', `Deleted "${t.name}".`);
     qc.invalidateQueries({ queryKey: ['admin-tech'] });
   };
 
@@ -75,6 +83,7 @@ export const ContentMediaLogoPage: React.FC<{ tab: 'cms' | 'media' | 'brand-pwa'
       }),
     });
     setMsg(`Updated service "${editingSvc.name}".`);
+    toast.success('Service Updated', `Updated "${editingSvc.name}".`);
     setEditingSvc(null);
     qc.invalidateQueries({ queryKey: ['admin-services'] });
   };
@@ -91,6 +100,7 @@ export const ContentMediaLogoPage: React.FC<{ tab: 'cms' | 'media' | 'brand-pwa'
       }),
     });
     setMsg(`Updated technology "${editingTech.name}".`);
+    toast.success('Technology Updated', `Updated "${editingTech.name}".`);
     setEditingTech(null);
     qc.invalidateQueries({ queryKey: ['admin-tech'] });
   };
@@ -110,6 +120,7 @@ export const ContentMediaLogoPage: React.FC<{ tab: 'cms' | 'media' | 'brand-pwa'
       body: JSON.stringify({ value: next, publishNow: true }),
     });
     setMsg(`Updated ${placement} logo assignment to ${variant}.`);
+    toast.success('Brand Logo Updated', `Assigned ${variant} to ${placement}.`);
     qc.invalidateQueries({ queryKey: ['admin-settings'] });
   };
 
@@ -124,19 +135,25 @@ export const ContentMediaLogoPage: React.FC<{ tab: 'cms' | 'media' | 'brand-pwa'
     try {
       await apiFetch('/api/admin/media/upload', { method: 'POST', body: fd });
       setMsg(`Uploaded ${file.name} to Media Library.`);
+      toast.success('File Uploaded', `${file.name} uploaded to Supabase Storage.`);
       qc.invalidateQueries({ queryKey: ['admin-media'] });
     } catch (error: any) {
       setErr(error.message);
+      toast.error('Upload Failed', error.message);
     }
   };
 
   const deleteMedia = async (id: string) => {
+    const ok = await toast.confirm({ title: 'Delete Media Asset?', message: 'Remove this file from Media Library?', confirmLabel: 'Delete', destructive: true });
+    if (!ok) return;
     setErr('');
     try {
       await apiFetch(`/api/admin/media/${id}`, { method: 'DELETE' });
+      toast.success('Media Deleted', 'Asset removed from Media Library.');
       qc.invalidateQueries({ queryKey: ['admin-media'] });
     } catch (error: any) {
       setErr(error.message);
+      toast.error('Delete Failed', error.message);
     }
   };
 

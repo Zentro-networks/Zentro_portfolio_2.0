@@ -178,7 +178,22 @@ export const AboutPage: React.FC<{ bootstrap: any }> = ({ bootstrap }) => {
         <div className={`${FRAME} space-y-4`}>
           <p className="font-mono zentro-eyebrow text-[#00A99D]">ABOUT ZENTRO NETWORKS</p>
           <h1 className="zentro-page-heading">{company.aboutTitle || 'Engineering meaningful digital experiences'}</h1>
-          <p className="text-[#B6C7C5] zentro-body">{company.aboutOverview || company.mission}</p>
+          <div className="space-y-3 max-w-[65ch]">
+            {String(company.aboutOverview || company.mission || '')
+              .split(/\n\n+|(?<=\.)\s+(?=[A-Z])/)
+              .reduce((acc: string[], s: string) => {
+                const trimmed = s.trim();
+                if (!trimmed) return acc;
+                if (acc.length === 0 || acc[acc.length - 1].length > 180) acc.push(trimmed);
+                else acc[acc.length - 1] = `${acc[acc.length - 1]} ${trimmed}`;
+                return acc;
+              }, [])
+              .map((para, i) => (
+                <p key={i} className="text-[#B6C7C5] zentro-body">
+                  {para}
+                </p>
+              ))}
+          </div>
         </div>
       </section>
 

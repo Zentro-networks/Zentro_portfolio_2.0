@@ -74,7 +74,7 @@ export const ProductDetailPage: React.FC<{ bootstrap: any }> = ({ bootstrap }) =
                   rel="noreferrer"
                   className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg border border-[#00A99D]/40 text-[#95F2ED] hover:bg-[#071415] text-sm font-semibold"
                 >
-                  {product.demoLabel || 'Explore Live Demo'} <ExternalLink className="w-4 h-4" />
+                  {product.demoLabel || (product.slug === 'zentro-fitness' ? 'Open Trial Portal' : 'Explore Live Demo')} <ExternalLink className="w-4 h-4" />
                 </a>
               )}
               <Link
@@ -97,7 +97,7 @@ export const ProductDetailPage: React.FC<{ bootstrap: any }> = ({ bootstrap }) =
               Interactive Live Platform Preview
             </h2>
             <LiveWebsitePreview
-              liveUrl={product.demoUrl || product.liveUrl}
+              liveUrl={product.liveUrl}
               title={product.name}
               fallbackImage={product.heroImage}
               previewSettings={product.previewSettings}
@@ -111,14 +111,14 @@ export const ProductDetailPage: React.FC<{ bootstrap: any }> = ({ bootstrap }) =
         <section className="bg-[#F4F7F3] text-[#172524] py-16">
           <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 space-y-10">
             <div className="max-w-3xl space-y-3">
-              <p className="font-mono text-xs uppercase tracking-widest text-[#087F7B]">Problem & Solution</p>
-              <h2 className="text-2xl sm:text-4xl font-bold">{product.problem.headline}</h2>
-              <p className="text-[#526160]">{product.problem.summary}</p>
+              <p className="font-mono zentro-eyebrow text-[#087F7B]">Problem & Solution</p>
+              <h2 className="zentro-section-heading">{product.problem.headline}</h2>
+              <p className="zentro-body text-[#526160]">{product.problem.summary}</p>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
               {product.problem.challenges.map((c: any, idx: number) => (
-                <div key={idx} className="rounded-xl bg-white p-6 border border-[#D6E6E4]">
-                  <h3 className="font-bold text-lg mb-2">{c.title}</h3>
+                <div key={idx} tabIndex={0} className="zentro-card-interactive rounded-xl bg-white p-6 border border-[#D6E6E4]">
+                  <h3 className="zentro-card-heading zentro-card-title mb-2">{c.title}</h3>
                   <p className="text-sm text-[#526160] leading-relaxed">{c.detail}</p>
                 </div>
               ))}
@@ -132,8 +132,8 @@ export const ProductDetailPage: React.FC<{ bootstrap: any }> = ({ bootstrap }) =
         <section className="bg-[#071415] py-16 border-y border-[#00A99D]/15">
           <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 space-y-8">
             <div className="max-w-3xl space-y-2">
-              <p className="font-mono text-xs uppercase tracking-widest text-[#00A99D]">Role-Based Experiences</p>
-              <h2 className="text-2xl sm:text-4xl font-bold">{product.rolesHeading || 'Purpose-Built Roles'}</h2>
+              <p className="font-mono zentro-eyebrow text-[#00A99D]">Role-Based Experiences</p>
+              <h2 className="zentro-section-heading">{product.rolesHeading || 'Purpose-Built Roles'}</h2>
               <p className="text-sm text-[#9FAEAD]">{product.rolesIntro}</p>
             </div>
 
@@ -164,8 +164,8 @@ export const ProductDetailPage: React.FC<{ bootstrap: any }> = ({ bootstrap }) =
                 </div>
                 <div className="lg:col-span-7 grid grid-cols-1 sm:grid-cols-2 gap-3">
                   {(currentRole.capabilities || []).map((cap: string, i: number) => (
-                    <div key={i} className="flex items-start gap-2.5 text-sm text-white/90 bg-[#071415] p-3 rounded-lg border border-white/5">
-                      <ShieldCheck className="w-4 h-4 text-[#00A99D] shrink-0 mt-0.5" />
+                    <div key={i} tabIndex={0} className="zentro-interactive-dark flex items-start gap-2.5 text-sm text-white/90 bg-[#071415] p-3 rounded-lg border border-white/10">
+                      <ShieldCheck className="zentro-card-icon w-4 h-4 text-[#00A99D] shrink-0 mt-0.5" />
                       <span>{cap}</span>
                     </div>
                   ))}
@@ -181,10 +181,10 @@ export const ProductDetailPage: React.FC<{ bootstrap: any }> = ({ bootstrap }) =
         <section className="bg-[#040C0D] py-16">
           <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 space-y-8">
             <div className="max-w-3xl space-y-2">
-              <p className="font-mono text-xs uppercase tracking-widest text-[#00A99D]">
+              <p className="font-mono zentro-eyebrow text-[#00A99D]">
                 {modules.length} Core Modules
               </p>
-              <h2 className="text-2xl sm:text-4xl font-bold">Complete Module Architecture</h2>
+              <h2 className="zentro-section-heading">Complete Module Architecture</h2>
               <p className="text-sm text-[#9FAEAD]">{product.modulesIntro}</p>
             </div>
 
@@ -257,16 +257,16 @@ export const ProductDetailPage: React.FC<{ bootstrap: any }> = ({ bootstrap }) =
         <section className="bg-[#F4F7F3] text-[#172524] py-16">
           <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 space-y-8">
             <div className="max-w-2xl space-y-2">
-              <p className="font-mono text-xs uppercase tracking-widest text-[#087F7B]">End-to-End Workflow</p>
-              <h2 className="text-2xl sm:text-4xl font-bold">{product.workflowTitle}</h2>
+              <p className="font-mono zentro-eyebrow text-[#087F7B]">End-to-End Workflow</p>
+              <h2 className="zentro-section-heading">{product.workflowTitle}</h2>
               <p className="text-sm text-[#526160]">{product.workflowIntro}</p>
             </div>
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-5">
               {workflow.map((w: any) => (
-                <div key={w.step} className="rounded-xl bg-white p-6 border border-[#D6E6E4] space-y-2">
-                  <span className="font-mono text-xs font-bold text-[#087F7B]">STEP {w.step}</span>
-                  <h3 className="font-bold text-lg">{w.title}</h3>
-                  <p className="text-sm text-[#526160]">{w.description}</p>
+                <div key={w.step} tabIndex={0} className="zentro-card-interactive rounded-xl bg-white p-6 border border-[#D6E6E4] space-y-2">
+                  <span className="zentro-card-icon inline-block font-mono text-xs font-bold text-[#087F7B]">STEP {w.step}</span>
+                  <h3 className="zentro-card-heading zentro-card-title">{w.title}</h3>
+                  <p className="text-sm text-[#526160] leading-relaxed">{w.description}</p>
                   {w.outcome && <p className="text-xs font-semibold text-[#006E2D] pt-1">{w.outcome}</p>}
                 </div>
               ))}
@@ -290,13 +290,13 @@ export const ProductDetailPage: React.FC<{ bootstrap: any }> = ({ bootstrap }) =
             {benefits.length > 0 && (
               <div className="space-y-6">
                 <div className="space-y-1">
-                  <p className="font-mono text-xs uppercase tracking-widest text-[#00A99D]">BUSINESS BENEFITS</p>
-                  <h2 className="text-2xl sm:text-3xl font-bold">Operational Value for Your Business</h2>
+                  <p className="font-mono zentro-eyebrow text-[#00A99D]">BUSINESS BENEFITS</p>
+                  <h2 className="zentro-section-heading">Operational Value for Your Business</h2>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {benefits.map((b: any, i: number) => (
-                    <div key={i} className="rounded-xl bg-[#040C0D] border border-[#00A99D]/20 p-5 space-y-2">
-                      <h3 className="font-bold text-base text-[#95F2ED]">{b.title}</h3>
+                    <div key={i} tabIndex={0} className="zentro-interactive-dark rounded-xl bg-[#040C0D] border border-[#00A99D]/20 p-5 space-y-2">
+                      <h3 className="zentro-card-heading zentro-card-title text-[#95F2ED]">{b.title}</h3>
                       <p className="text-sm text-[#B6C7C5] leading-relaxed">{b.description}</p>
                     </div>
                   ))}
@@ -307,13 +307,13 @@ export const ProductDetailPage: React.FC<{ bootstrap: any }> = ({ bootstrap }) =
             {plans.length > 0 && (
               <div className="space-y-6">
                 <div className="space-y-1">
-                  <p className="font-mono text-xs uppercase tracking-widest text-[#00A99D]">SUITABLE BUSINESSES</p>
-                  <h2 className="text-2xl sm:text-3xl font-bold">Industries & Formats Supported</h2>
+                  <p className="font-mono zentro-eyebrow text-[#00A99D]">SUITABLE BUSINESSES</p>
+                  <h2 className="zentro-section-heading">Industries & Formats Supported</h2>
                 </div>
                 <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
                   {plans.map((pl: any, i: number) => (
-                    <div key={i} className="rounded-xl bg-[#040C0D] border border-white/10 p-5 space-y-1.5">
-                      <h3 className="font-bold text-sm text-white">{pl.name}</h3>
+                    <div key={i} tabIndex={0} className="zentro-interactive-dark rounded-xl bg-[#040C0D] border border-white/10 p-5 space-y-1.5">
+                      <h3 className="zentro-card-title font-bold text-sm text-white">{pl.name}</h3>
                       <p className="text-xs text-[#9FAEAD] leading-relaxed">{pl.summary}</p>
                     </div>
                   ))}
@@ -348,8 +348,8 @@ export const ProductDetailPage: React.FC<{ bootstrap: any }> = ({ bootstrap }) =
                 <h2 className="text-2xl font-bold">Common Questions</h2>
                 <div className="space-y-3">
                   {faqs.map((fq: any, i: number) => (
-                    <div key={i} className="rounded-xl bg-white border border-[#D6E6E4] p-4 space-y-1.5">
-                      <h3 className="font-bold text-sm">{fq.q}</h3>
+                    <div key={i} tabIndex={0} className="zentro-card-interactive rounded-xl bg-white border border-[#D6E6E4] p-4 space-y-1.5">
+                      <h3 className="zentro-card-title font-bold text-sm">{fq.q}</h3>
                       <p className="text-xs text-[#526160] leading-relaxed">{fq.a}</p>
                     </div>
                   ))}

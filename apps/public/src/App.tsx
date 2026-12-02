@@ -83,9 +83,17 @@ function ScrollToTop() {
         return;
       }
     }
-    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
-    document.documentElement.scrollTop = 0;
+    const htmlEl = document.documentElement;
+    const prevBehavior = htmlEl.style.scrollBehavior;
+    htmlEl.style.scrollBehavior = 'auto';
+    window.scrollTo({ top: 0, left: 0, behavior: 'instant' as ScrollBehavior });
+    htmlEl.scrollTop = 0;
     document.body.scrollTop = 0;
+    const raf = requestAnimationFrame(() => {
+      htmlEl.scrollTop = 0;
+      htmlEl.style.scrollBehavior = prevBehavior;
+    });
+    return () => cancelAnimationFrame(raf);
   }, [pathname, hash]);
   return null;
 }

@@ -22,11 +22,13 @@ import {
   X,
 } from 'lucide-react';
 import { apiFetch, downloadAuthenticatedFile } from '../lib/api';
+import { useFeedback } from '../components/FeedbackContext';
 
 const LEAD_STATUSES = ['New', 'Contacted', 'Qualified', 'Proposal sent', 'Won', 'Lost', 'Closed'];
 
 export const BusinessSecurityPage: React.FC<{ tab: 'crm' | 'analytics' | 'security' }> = ({ tab }) => {
   const qc = useQueryClient();
+  const toast = useFeedback();
 
   // CRM State
   const [crmView, setCrmView] = useState<'kanban' | 'table'>('kanban');
@@ -88,9 +90,11 @@ export const BusinessSecurityPage: React.FC<{ tab: 'crm' | 'analytics' | 'securi
         `ZENTRO_${rType}.${format}`
       );
       setExportMsg(`Downloaded ${format.toUpperCase()} report (${rType}).`);
+      toast.success(`${format.toUpperCase()} Generated`, `Downloaded ZENTRO_${rType}.${format}`);
       refetchReportMeta();
     } catch (e: any) {
       setExportMsg(e.message || 'Export failed.');
+      toast.error('Report Export Failed', e.message || 'Export failed.');
     } finally {
       setExportBusy('');
     }
@@ -308,9 +312,8 @@ export const BusinessSecurityPage: React.FC<{ tab: 'crm' | 'analytics' | 'securi
                         if (id) updateLeadStatus(id, st);
                         setDraggingId(null);
                       }}
-                      className={`rounded-xl border p-3 space-y-2.5 min-h-[340px] transition-colors ${
-                        isOver ? 'bg-[#E6F6EC] border-[#00A99D] ring-2 ring-[#00A99D]/40' : 'bg-white border-[#D6E6E4]'
-                      }`}
+                      className={`rounded-xl border p-3 space-y-2.5 min-h-[340px] transition-colors ${isOver ? 'bg-[#E6F6EC] border-[#00A99D] ring-2 ring-[#00A99D]/40' : 'bg-white border-[#D6E6E4]'
+                        }`}
                     >
                       <div className="flex items-center justify-between pb-1.5 border-b border-[#EEF2EE]">
                         <span className="text-xs font-bold text-[#087F7B]">{st}</span>
@@ -325,9 +328,8 @@ export const BusinessSecurityPage: React.FC<{ tab: 'crm' | 'analytics' | 'securi
                             ev.dataTransfer.setData('text/plain', e.id);
                           }}
                           onClick={() => openLeadDetail(e)}
-                          className={`p-2.5 rounded-lg border text-xs space-y-1.5 cursor-grab active:cursor-grabbing hover:border-[#087F7B] transition-colors ${
-                            !e.is_read ? 'bg-[#FFFDF5] border-[#00A99D]' : 'bg-[#F4F7F3] border-[#D6E6E4]'
-                          }`}
+                          className={`p-2.5 rounded-lg border text-xs space-y-1.5 cursor-grab active:cursor-grabbing hover:border-[#087F7B] transition-colors ${!e.is_read ? 'bg-[#FFFDF5] border-[#00A99D]' : 'bg-[#F4F7F3] border-[#D6E6E4]'
+                            }`}
                         >
                           <div className="flex items-center justify-between gap-1">
                             <span className="font-bold truncate">{e.name}</span>
@@ -604,9 +606,8 @@ export const BusinessSecurityPage: React.FC<{ tab: 'crm' | 'analytics' | 'securi
                 key={t.id}
                 type="button"
                 onClick={() => setAnaTab(t.id as any)}
-                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold ${
-                  anaTab === t.id ? 'bg-[#087F7B] text-white' : 'bg-white border border-[#D6E6E4]'
-                }`}
+                className={`px-3.5 py-1.5 rounded-lg text-xs font-semibold ${anaTab === t.id ? 'bg-[#087F7B] text-white' : 'bg-white border border-[#D6E6E4]'
+                  }`}
               >
                 {t.label}
               </button>

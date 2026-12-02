@@ -127,7 +127,8 @@ export const ProductsPage: React.FC<{ bootstrap: any }> = ({ bootstrap }) => {
           {filtered.map((prod) => (
             <article
               key={prod.slug}
-              className="rounded-2xl border border-[#00A99D]/25 bg-[#071415] p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center"
+              tabIndex={0}
+              className="zentro-interactive-dark rounded-2xl border border-[#00A99D]/25 bg-[#071415] p-6 sm:p-10 grid grid-cols-1 lg:grid-cols-12 gap-8 items-center"
             >
               <div className="lg:col-span-6 space-y-5">
                 <span className="inline-block px-3 py-1 rounded-full text-xs font-mono bg-[#003735] text-[#95F2ED]">

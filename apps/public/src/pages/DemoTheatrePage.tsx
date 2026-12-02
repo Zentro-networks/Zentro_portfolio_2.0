@@ -524,7 +524,7 @@ export const DemoTheatrePage: React.FC<{ bootstrap: any }> = ({ bootstrap }) => 
           <div className="space-y-4">
             {product.liveUrl || product.demoUrl ? (
               <LiveWebsitePreview
-                liveUrl={product.demoUrl || product.liveUrl}
+                liveUrl={product.liveUrl || product.demoUrl}
                 title={product.name}
                 fallbackImage={currentDemo?.thumbnail_url || product.heroImage}
               />
@@ -581,7 +581,7 @@ export const DemoTheatrePage: React.FC<{ bootstrap: any }> = ({ bootstrap }) => 
         {mode === 'live' && (
           <div className="space-y-5">
             <LiveWebsitePreview
-              liveUrl={product.demoUrl || product.liveUrl}
+              liveUrl={product.liveUrl || product.demoUrl}
               title={product.name}
               fallbackImage={currentDemo?.thumbnail_url || product.heroImage}
             />

@@ -24,10 +24,12 @@ import type { ComponentInstance, PageContent, PageSection } from '@zentro/schema
 import { apiFetch } from '../lib/api';
 import { ScaledViewportFrame } from '../components/ScaledViewportFrame';
 import { MediaPicker } from '../components/MediaPicker';
+import { useFeedback } from '../components/FeedbackContext';
 
 export const VisualBuilderPage: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
   const qc = useQueryClient();
+  const toast = useFeedback();
 
   const { data: pagesRes } = useQuery({ queryKey: ['admin-pages'], queryFn: () => apiFetch('/api/admin/pages') });
   const { data: pubRes } = useQuery({ queryKey: ['public-bootstrap-admin'], queryFn: () => apiFetch('/api/public/bootstrap') });
@@ -90,9 +92,11 @@ export const VisualBuilderPage: React.FC = () => {
         body: JSON.stringify({ content: draft }),
       });
       setSaveMsg(`Saved v${res.versionNumber} (${res.contentHash})`);
+      toast.success('Draft Saved', `Saved ${activePage.title} v${res.versionNumber}`);
       qc.invalidateQueries({ queryKey: ['admin-pages'] });
     } catch (err: any) {
       setSaveMsg(`Error: ${err.message}`);
+      toast.error('Save Failed', err.message);
     } finally {
       setSaving(false);
     }

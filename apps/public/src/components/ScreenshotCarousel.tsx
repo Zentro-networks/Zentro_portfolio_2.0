@@ -53,7 +53,7 @@ export const ScreenshotCarousel: React.FC<{
     !zoomed &&
     !tabHidden &&
     shots.length > 1;
-  const intervalMs = Math.max(2000, Number(settings.durationMs || 4000));
+  const intervalMs = Math.max(2000, Number(settings.durationMs || 5000));
   const loop = settings.loop !== false;
 
   useEffect(() => {

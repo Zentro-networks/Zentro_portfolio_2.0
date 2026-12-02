@@ -25,6 +25,9 @@ export default defineConfig({
         ],
       },
       workbox: {
+        cleanupOutdatedCaches: true,
+        skipWaiting: true,
+        clientsClaim: true,
         navigateFallback: '/index.html',
         navigateFallbackDenylist: [/^\/api/, /^\/admin/],
         runtimeCaching: [
@@ -33,7 +36,8 @@ export default defineConfig({
             handler: 'NetworkFirst',
             options: {
               cacheName: 'zentro-public-api',
-              expiration: { maxEntries: 50, maxAgeSeconds: 3600 },
+              networkTimeoutSeconds: 3,
+              expiration: { maxEntries: 50, maxAgeSeconds: 300 },
             },
           },
         ],

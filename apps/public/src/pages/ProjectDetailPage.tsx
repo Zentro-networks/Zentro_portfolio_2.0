@@ -122,6 +122,10 @@ export const ProjectDetailPage: React.FC<{ bootstrap: any }> = ({ bootstrap }) =
             liveUrl={project.live}
             title={project.name}
             fallbackImage={project.image}
+            screenshots={[
+              ...(project.image ? [project.image] : []),
+              ...((project.shots || []).map((s: any) => (typeof s === 'string' ? s : s.src)).filter(Boolean)),
+            ]}
             previewSettings={project.previewSettings}
           />
         </div>

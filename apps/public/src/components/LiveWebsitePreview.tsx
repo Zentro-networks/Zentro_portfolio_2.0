@@ -34,6 +34,8 @@ export interface LiveWebsitePreviewProps {
   liveUrl?: string;
   title: string;
   fallbackImage?: string;
+  screenshots?: string[];
+  deviceScreenshots?: Partial<Record<PreviewDeviceKey, string[]>>;
   previewSettings?: {
     enabled?: boolean;
     defaultDevice?: PreviewDeviceKey;
@@ -46,6 +48,8 @@ export const LiveWebsitePreview: React.FC<LiveWebsitePreviewProps> = ({
   liveUrl,
   title,
   fallbackImage,
+  screenshots,
+  deviceScreenshots,
   previewSettings = {},
 }) => {
   const defaultDev = previewSettings.defaultDevice && DEVICES[previewSettings.defaultDevice] ? previewSettings.defaultDevice : 'desktop';
@@ -53,8 +57,10 @@ export const LiveWebsitePreview: React.FC<LiveWebsitePreviewProps> = ({
   const [reloadKey, setReloadKey] = useState(0);
   const [checkingEmbed, setCheckingEmbed] = useState(true);
   const [loading, setLoading] = useState(true);
+  const [embedRestricted, setEmbedRestricted] = useState(false);
   const [useFallback, setUseFallback] = useState(false);
-  const [fallbackReason, setFallbackReason] = useState<string>('');
+  const [slideIdx, setSlideIdx] = useState(0);
+  const [hoverPaused, setHoverPaused] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [containerWidth, setContainerWidth] = useState(1100);
 
@@ -64,6 +70,25 @@ export const LiveWebsitePreview: React.FC<LiveWebsitePreviewProps> = ({
   const hasValidUrl = Boolean(liveUrl && !liveUrl.startsWith('#') && previewSettings.enabled !== false);
   const spec = DEVICES[device];
 
+  const activeShots = React.useMemo(() => {
+    const devSpecific = deviceScreenshots?.[device];
+    const base = devSpecific && devSpecific.length > 0 ? devSpecific : screenshots || [];
+    const list = base.length > 0 ? base : fallbackImage ? [fallbackImage] : [];
+    return Array.from(new Set(list.filter(Boolean)));
+  }, [device, deviceScreenshots, screenshots, fallbackImage]);
+
+  useEffect(() => {
+    setSlideIdx(0);
+  }, [device, activeShots.length]);
+
+  useEffect(() => {
+    if ((!useFallback && hasValidUrl) || activeShots.length <= 1 || hoverPaused || isFullscreen) return;
+    const timer = window.setInterval(() => {
+      setSlideIdx((curr) => (curr + 1) % activeShots.length);
+    }, 4500);
+    return () => window.clearInterval(timer);
+  }, [useFallback, hasValidUrl, activeShots.length, hoverPaused, isFullscreen]);
+
   useEffect(() => {
     if (!hasValidUrl || !liveUrl) {
       setCheckingEmbed(false);
@@ -72,17 +97,17 @@ export const LiveWebsitePreview: React.FC<LiveWebsitePreviewProps> = ({
     }
     let cancelled = false;
     setCheckingEmbed(true);
+    setEmbedRestricted(false);
     setUseFallback(false);
     setLoading(true);
-    setFallbackReason('');
     fetch(`${API_BASE}/api/public/preview-check?url=${encodeURIComponent(liveUrl)}`)
       .then((r) => r.json())
       .then((d) => {
         if (cancelled) return;
         setCheckingEmbed(false);
         if (d && d.embeddable === false) {
+          setEmbedRestricted(true);
           setUseFallback(true);
-          setFallbackReason(d.reason || 'Live iframe embedding is restricted by the target host security policy.');
           setLoading(false);
         }
       })
@@ -164,7 +189,7 @@ export const LiveWebsitePreview: React.FC<LiveWebsitePreviewProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          {hasValidUrl && (
+          {hasValidUrl && !embedRestricted && (
             <>
               <button
                 type="button"
@@ -183,24 +208,24 @@ export const LiveWebsitePreview: React.FC<LiveWebsitePreviewProps> = ({
                 onClick={() => setUseFallback((f) => !f)}
                 className="px-2.5 py-1.5 rounded-lg bg-[#0E1D1E] border border-white/10 text-xs text-[#95F2ED] hover:border-[#00A99D]"
               >
-                {useFallback ? 'Try Live Frame' : 'Screenshot Fallback'}
+                {useFallback ? 'Live View' : 'Screenshot View'}
               </button>
-              {(device.includes('tablet') || device.includes('mobile')) && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (device === 'tablet-portrait') setDevice('tablet-landscape');
-                    else if (device === 'tablet-landscape') setDevice('tablet-portrait');
-                    else if (device === 'mobile-portrait') setDevice('mobile-landscape');
-                    else if (device === 'mobile-landscape') setDevice('mobile-portrait');
-                  }}
-                  title="Switch orientation"
-                  className="px-2 py-1.5 rounded-lg bg-[#0E1D1E] border border-white/10 text-xs text-[#9FAEAD] hover:text-white"
-                >
-                  Rotate
-                </button>
-              )}
             </>
+          )}
+          {(device.includes('tablet') || device.includes('mobile')) && (
+            <button
+              type="button"
+              onClick={() => {
+                if (device === 'tablet-portrait') setDevice('tablet-landscape');
+                else if (device === 'tablet-landscape') setDevice('tablet-portrait');
+                else if (device === 'mobile-portrait') setDevice('mobile-landscape');
+                else if (device === 'mobile-landscape') setDevice('mobile-portrait');
+              }}
+              title="Switch orientation"
+              className="px-2 py-1.5 rounded-lg bg-[#0E1D1E] border border-white/10 text-xs text-[#9FAEAD] hover:text-white"
+            >
+              Rotate
+            </button>
           )}
           {previewSettings.allowFullscreen !== false && (
             <button
@@ -273,47 +298,59 @@ export const LiveWebsitePreview: React.FC<LiveWebsitePreviewProps> = ({
             />
           </div>
         ) : (
-          <div className="w-full max-w-4xl space-y-3 text-center">
+          <div
+            className="w-full flex flex-col items-center justify-center gap-3.5"
+            onMouseEnter={() => setHoverPaused(true)}
+            onMouseLeave={() => setHoverPaused(false)}
+          >
             <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[#0E1D1E] border border-[#00A99D]/30 text-[11px] font-mono text-[#95F2ED]">
-              Screenshot Fallback View ({spec.label})
+              Website Preview · {spec.label}
             </div>
-            {fallbackImage && (
-              <img
-                src={fallbackImage}
-                alt={`${title} preview fallback`}
-                className="w-full max-h-[540px] object-contain rounded-xl border border-white/10 bg-[#071415] mx-auto"
-              />
-            )}
-            <div className="text-xs text-[#9FAEAD] flex flex-wrap items-center justify-center gap-3">
-              <span>
-                {hasValidUrl
-                  ? fallbackReason || 'Showing screenshot fallback. Open the live website directly to interact with it.'
-                  : 'Deployment URL pending. Showing captured product/project preview.'}
-              </span>
-              {hasValidUrl && (
-                <>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setUseFallback(false);
-                      setLoading(true);
-                      setReloadKey((k) => k + 1);
-                    }}
-                    className="px-3 py-1 rounded bg-[#0E1D1E] border border-[#00A99D]/40 text-[#95F2ED] font-semibold"
-                  >
-                    Retry Live Embed
-                  </button>
-                  <a
-                    href={sanitizeUrl(liveUrl)}
-                    target="_blank"
-                    rel="noreferrer"
-                    className="inline-flex items-center gap-1 px-3 py-1 rounded bg-[#087F7B] text-white font-semibold"
-                  >
-                    Open Live Website <ExternalLink className="w-3 h-3" />
-                  </a>
-                </>
+
+            <div
+              style={{ width: scaledWidth, height: scaledHeight }}
+              className="relative rounded-xl overflow-hidden border border-[#00A99D]/30 bg-[#071415] shadow-2xl mx-auto flex items-center justify-center p-2"
+            >
+              {activeShots[slideIdx] ? (
+                <img
+                  key={activeShots[slideIdx]}
+                  src={activeShots[slideIdx]}
+                  alt={`${title} — ${spec.label} Website Preview`}
+                  className="w-full h-full object-contain transition-opacity duration-500"
+                />
+              ) : (
+                <span className="text-xs font-mono text-[#9FAEAD]">Preview screenshot unavailable</span>
               )}
             </div>
+
+            {activeShots.length > 1 && (
+              <div className="flex items-center justify-center gap-2" role="tablist" aria-label="Website preview slides">
+                {activeShots.map((_, i) => (
+                  <button
+                    key={i}
+                    type="button"
+                    role="tab"
+                    aria-selected={i === slideIdx}
+                    onClick={() => setSlideIdx(i)}
+                    aria-label={`Preview slide ${i + 1}`}
+                    className={`h-2 rounded-full transition-all duration-300 ${
+                      i === slideIdx ? 'w-6 bg-[#00A99D]' : 'w-2 bg-white/25 hover:bg-[#00A99D]/70'
+                    }`}
+                  />
+                ))}
+              </div>
+            )}
+
+            {hasValidUrl && previewSettings.showExternalButton !== false && (
+              <a
+                href={sanitizeUrl(liveUrl)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-lg bg-[#087F7B] hover:bg-[#00A99D] text-white text-xs font-semibold transition-colors"
+              >
+                Open Live Website <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
           </div>
         )}
       </div>

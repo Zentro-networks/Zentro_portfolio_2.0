@@ -100,6 +100,10 @@ export const ProductDetailPage: React.FC<{ bootstrap: any }> = ({ bootstrap }) =
               liveUrl={product.liveUrl}
               title={product.name}
               fallbackImage={product.heroImage}
+              screenshots={[
+                ...(product.heroImage ? [product.heroImage] : []),
+                ...modules.map((m: any) => m.previewImage).filter(Boolean),
+              ]}
               previewSettings={product.previewSettings}
             />
           </div>

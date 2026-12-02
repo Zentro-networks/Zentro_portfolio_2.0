@@ -527,6 +527,10 @@ export const DemoTheatrePage: React.FC<{ bootstrap: any }> = ({ bootstrap }) => 
                 liveUrl={product.liveUrl || product.demoUrl}
                 title={product.name}
                 fallbackImage={currentDemo?.thumbnail_url || product.heroImage}
+                screenshots={[
+                  ...(product.heroImage ? [product.heroImage] : []),
+                  ...modules.map((m: any) => m.previewImage).filter(Boolean),
+                ]}
               />
             ) : (
               <div className="rounded-2xl bg-[#071415] border border-[#00A99D]/25 p-6 space-y-6">
@@ -584,6 +588,10 @@ export const DemoTheatrePage: React.FC<{ bootstrap: any }> = ({ bootstrap }) => 
               liveUrl={product.liveUrl || product.demoUrl}
               title={product.name}
               fallbackImage={currentDemo?.thumbnail_url || product.heroImage}
+              screenshots={[
+                ...(product.heroImage ? [product.heroImage] : []),
+                ...modules.map((m: any) => m.previewImage).filter(Boolean),
+              ]}
             />
             <div className="rounded-2xl bg-[#071415] border border-[#00A99D]/30 p-6 flex flex-wrap items-center justify-between gap-4">
               <div className="flex items-start gap-3 text-xs text-[#9FAEAD] max-w-2xl">

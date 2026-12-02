@@ -3,6 +3,7 @@ import path from 'node:path';
 import fs from 'node:fs';
 import multer from 'multer';
 import { getDb } from '../db/schema.js';
+import { getSupabaseConfig, uploadToSupabaseStorage } from '../db/cloudSync.js';
 import { requireAuth, requirePermission, writeAuditLog } from '../middleware/auth.js';
 import { hashPassword, newId } from '../utils/crypto.js';
 import { computeContentHash, slugify } from '@zentro/utilities';
@@ -13,17 +14,29 @@ adminRouter.use(requireAuth);
 
 const pStr = (v: string | string[] | undefined): string => (Array.isArray(v) ? v[0] || '' : v || '');
 
-const uploadsDir = path.resolve(process.cwd(), 'uploads', 'media');
-fs.mkdirSync(uploadsDir, { recursive: true });
+const useCloudStorage = () => getSupabaseConfig().enabled || Boolean(process.env.VERCEL);
+
+const uploadsDir = process.env.VERCEL
+  ? '/tmp/zentro-uploads/media'
+  : path.resolve(process.cwd(), 'uploads', 'media');
+
+if (!process.env.VERCEL) {
+  fs.mkdirSync(uploadsDir, { recursive: true });
+}
 
 const upload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, uploadsDir),
-    filename: (_req, file, cb) => {
-      const safe = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
-      cb(null, `${Date.now()}_${safe}`);
-    },
-  }),
+  storage: useCloudStorage()
+    ? multer.memoryStorage()
+    : multer.diskStorage({
+        destination: (_req, _file, cb) => {
+          fs.mkdirSync(uploadsDir, { recursive: true });
+          cb(null, uploadsDir);
+        },
+        filename: (_req, file, cb) => {
+          const safe = file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_');
+          cb(null, `${Date.now()}_${safe}`);
+        },
+      }),
   limits: { fileSize: 50 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     const allowed = /^(image\/(png|jpeg|webp|svg\+xml|gif)|video\/(mp4|webm)|application\/pdf)$/;
@@ -918,17 +931,29 @@ adminRouter.get('/media', requirePermission('view'), (req, res) => {
   res.json({ ok: true, assets });
 });
 
-adminRouter.post('/media/upload', requirePermission('create'), upload.single('file'), (req, res) => {
+adminRouter.post('/media/upload', requirePermission('create'), upload.single('file'), async (req, res) => {
   if (!req.file) {
     res.status(400).json({ ok: false, error: 'No file uploaded.' });
     return;
   }
   const db = getDb();
   const id = newId('med');
-  const url = `/uploads/media/${req.file.filename}`;
+  const safeName = `${Date.now()}_${req.file.originalname.replace(/[^a-zA-Z0-9._-]/g, '_')}`;
   const folder = String(req.body?.folder || 'general');
   const category = String(req.body?.category || 'image');
   const altText = String(req.body?.altText || req.file.originalname);
+
+  let url = `/uploads/media/${req.file.filename || safeName}`;
+  if (req.file.buffer) {
+    if (getSupabaseConfig().enabled) {
+      const cloudUrl = await uploadToSupabaseStorage(req.file.buffer, `${folder}/${safeName}`, req.file.mimetype);
+      if (cloudUrl) url = cloudUrl;
+    } else {
+      fs.mkdirSync(uploadsDir, { recursive: true });
+      fs.writeFileSync(path.join(uploadsDir, safeName), req.file.buffer);
+      url = `/uploads/media/${safeName}`;
+    }
+  }
 
   db.prepare(
     `INSERT INTO media_assets (id, filename, url, webp_url, mime_type, size_bytes, folder, category, alt_text)

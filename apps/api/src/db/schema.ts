@@ -4,9 +4,14 @@ import path from 'node:path';
 
 let dbInstance: DatabaseSync | null = null;
 
+export function getDbPath(): string {
+  if (process.env.DATABASE_PATH) return process.env.DATABASE_PATH;
+  return process.env.VERCEL ? '/tmp/zentro.db' : path.resolve(process.cwd(), 'data', 'zentro.db');
+}
+
 export function getDb(): DatabaseSync {
   if (dbInstance) return dbInstance;
-  const dbPath = process.env.DATABASE_PATH || path.resolve(process.cwd(), 'data', 'zentro.db');
+  const dbPath = getDbPath();
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   dbInstance = new DatabaseSync(dbPath);
   dbInstance.exec('PRAGMA journal_mode = WAL;');

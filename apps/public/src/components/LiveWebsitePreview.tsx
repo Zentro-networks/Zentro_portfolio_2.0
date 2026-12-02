@@ -11,6 +11,7 @@ import {
   Tablet,
 } from 'lucide-react';
 import { sanitizeUrl } from '@zentro/utilities';
+import { API_BASE } from '../lib/api';
 
 export type PreviewDeviceKey =
   | 'desktop'
@@ -70,7 +71,7 @@ export const LiveWebsitePreview: React.FC<LiveWebsitePreviewProps> = ({
     let cancelled = false;
     setLoading(true);
     setFallbackReason('');
-    fetch(`/api/public/preview-check?url=${encodeURIComponent(liveUrl)}`)
+    fetch(`${API_BASE}/api/public/preview-check?url=${encodeURIComponent(liveUrl)}`)
       .then((r) => r.json())
       .then((d) => {
         if (cancelled) return;

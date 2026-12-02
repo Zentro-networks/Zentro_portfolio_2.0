@@ -104,7 +104,7 @@ export const AdminLayout: React.FC<{ user: any; onLogout: () => void }> = ({ use
         {collapsed ? (
           <ZentroLogo placement="admin-sidebar-collapsed" size="sm" />
         ) : (
-          <ZentroLogo placement="admin-sidebar" theme="dark" size="xs" />
+          <ZentroLogo placement="admin-sidebar" theme="dark" size="md" />
         )}
         <button
           type="button"

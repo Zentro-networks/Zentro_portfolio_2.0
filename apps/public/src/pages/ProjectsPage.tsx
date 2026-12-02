@@ -98,16 +98,16 @@ export const ProjectsPage: React.FC<{ bootstrap: any }> = ({ bootstrap }) => {
           {filtered.map((proj) => (
             <article
               key={proj.slug}
-              className={`rounded-2xl bg-white border border-[#D6E6E4] hover:border-[#087F7B] transition-all overflow-hidden ${
+              className={`rounded-2xl bg-white border border-[#D6E6E4] zentro-card-interactive overflow-hidden ${
                 view === 'editorial' ? 'grid grid-cols-1 md:grid-cols-12' : 'flex flex-col justify-between'
               }`}
             >
-              <div className={view === 'editorial' ? 'md:col-span-5 bg-[#040C0D]' : 'aspect-video bg-[#040C0D]'}>
+              <div className={view === 'editorial' ? 'md:col-span-5 bg-[#040C0D] flex items-center justify-center p-2' : 'aspect-video bg-[#040C0D] flex items-center justify-center p-2'}>
                 <img
                   src={proj.image}
                   alt={proj.name}
                   loading="lazy"
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-contain rounded-lg"
                 />
               </div>
               <div className={`p-6 flex flex-col justify-between gap-4 ${view === 'editorial' ? 'md:col-span-7' : ''}`}>

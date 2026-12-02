@@ -1,45 +1,138 @@
 import React, { useMemo, useState } from 'react';
-import { Eye, Layers, Search, Star, X } from 'lucide-react';
+import { Eye, Layers, Monitor, Search, Smartphone, Star, Tablet, X } from 'lucide-react';
 import { COMPONENT_TEMPLATES, TEMPLATE_CATEGORIES, type TemplateVariation } from '@zentro/templates';
 import { ComponentRenderer } from '@zentro/renderer';
 import { apiFetch } from '../lib/api';
+import { useFeedback } from '../components/FeedbackContext';
+import { ScaledViewportFrame } from '../components/ScaledViewportFrame';
 
-function TemplateThumbnail({ category }: { category: string }) {
-  if (category === 'flowcharts' || category === 'process-workflow') {
+function TemplateThumbnail({ tpl }: { tpl: TemplateVariation }) {
+  const isDark = tpl.defaultTheme === 'dark';
+  const isTeal = tpl.defaultTheme === 'teal';
+  const bg = isDark ? '#040C0D' : isTeal ? '#003735' : '#F4F7F3';
+  const cardBg = isDark ? '#071415' : isTeal ? '#087F7B' : '#FFFFFF';
+  const fg = isDark || isTeal ? '#FFFFFF' : '#172524';
+  const muted = isDark || isTeal ? '#9FAEAD' : '#526160';
+  const accent = '#00A99D';
+  const cat = tpl.category;
+
+  if (cat === 'flowcharts' || cat === 'process-workflow') {
     return (
-      <svg viewBox="0 0 120 56" className="w-full h-16 rounded bg-[#071415] p-1.5" aria-hidden="true">
-        <rect x="8" y="18" width="26" height="20" rx="4" fill="#087F7B" />
-        <line x1="34" y1="28" x2="46" y2="28" stroke="#00A99D" strokeWidth="2" />
-        <rect x="46" y="18" width="26" height="20" rx="4" fill="#0E1D1E" stroke="#00A99D" />
-        <line x1="72" y1="28" x2="84" y2="28" stroke="#00A99D" strokeWidth="2" />
-        <rect x="84" y="18" width="28" height="20" rx="4" fill="#087F7B" />
+      <svg viewBox="0 0 160 72" className="w-full h-24 rounded-lg border border-[#D6E6E4]" style={{ background: bg }} aria-hidden="true">
+        <rect x="10" y="24" width="34" height="24" rx="5" fill="#087F7B" />
+        <line x1="44" y1="36" x2="62" y2="36" stroke={accent} strokeWidth="2" />
+        <rect x="62" y="24" width="36" height="24" rx="5" fill={cardBg} stroke={accent} strokeWidth="1.5" />
+        <line x1="98" y1="36" x2="116" y2="36" stroke={accent} strokeWidth="2" />
+        <rect x="116" y="24" width="34" height="24" rx="5" fill="#087F7B" />
       </svg>
     );
   }
-  if (category === 'cards' || category === 'project-showcases' || category === 'product-showcases') {
+  if (cat === 'hero-sections') {
     return (
-      <svg viewBox="0 0 120 56" className="w-full h-16 rounded bg-[#F4F7F3] border border-[#D6E6E4] p-1.5" aria-hidden="true">
-        <rect x="6" y="8" width="32" height="40" rx="4" fill="#FFFFFF" stroke="#087F7B" />
-        <rect x="44" y="8" width="32" height="40" rx="4" fill="#FFFFFF" stroke="#087F7B" />
-        <rect x="82" y="8" width="32" height="40" rx="4" fill="#FFFFFF" stroke="#087F7B" />
+      <svg viewBox="0 0 160 72" className="w-full h-24 rounded-lg border border-[#D6E6E4]" style={{ background: bg }} aria-hidden="true">
+        <rect x="10" y="14" width="36" height="5" rx="2" fill={accent} />
+        <rect x="10" y="24" width="66" height="8" rx="2" fill={fg} />
+        <rect x="10" y="36" width="58" height="4" rx="2" fill={muted} />
+        <rect x="10" y="47" width="30" height="10" rx="3" fill="#087F7B" />
+        <rect x="92" y="14" width="58" height="44" rx="6" fill={cardBg} stroke={accent} strokeOpacity="0.45" />
+      </svg>
+    );
+  }
+  if (cat === 'metrics-kpi' || cat === 'stats-analytics') {
+    return (
+      <svg viewBox="0 0 160 72" className="w-full h-24 rounded-lg border border-[#D6E6E4]" style={{ background: bg }} aria-hidden="true">
+        {[10, 48, 86, 124].map((x, i) => (
+          <g key={i}>
+            <rect x={x} y="16" width="28" height="40" rx="5" fill={cardBg} stroke={accent} strokeOpacity="0.4" />
+            <rect x={x + 5} y="25" width="18" height="8" rx="2" fill={accent} />
+            <rect x={x + 5} y="38" width="16" height="4" rx="1.5" fill={muted} />
+          </g>
+        ))}
+      </svg>
+    );
+  }
+  if (cat === 'comparison-tables' || cat === 'pricing-tables') {
+    return (
+      <svg viewBox="0 0 160 72" className="w-full h-24 rounded-lg border border-[#D6E6E4]" style={{ background: bg }} aria-hidden="true">
+        {[12, 60, 108].map((x, i) => (
+          <g key={i}>
+            <rect x={x} y="10" width="40" height="52" rx="5" fill={cardBg} stroke={i === 1 ? accent : '#526160'} strokeWidth={i === 1 ? 1.5 : 0.8} />
+            <rect x={x + 7} y="17" width="26" height="5" rx="2" fill={accent} />
+            <rect x={x + 7} y="27" width="20" height="7" rx="2" fill={fg} />
+            <rect x={x + 7} y="40" width="26" height="3" rx="1" fill={muted} />
+            <rect x={x + 7} y="47" width="22" height="3" rx="1" fill={muted} />
+          </g>
+        ))}
+      </svg>
+    );
+  }
+  if (cat === 'faq-accordions' || cat === 'interactive-tabs') {
+    return (
+      <svg viewBox="0 0 160 72" className="w-full h-24 rounded-lg border border-[#D6E6E4]" style={{ background: bg }} aria-hidden="true">
+        {[12, 30, 48].map((y, i) => (
+          <g key={i}>
+            <rect x="14" y={y} width="132" height="13" rx="4" fill={cardBg} stroke={accent} strokeOpacity="0.35" />
+            <rect x="20" y={y + 4.5} width="72" height="4" rx="1.5" fill={fg} />
+            <circle cx="136" cy={y + 6.5} r="2.5" fill={accent} />
+          </g>
+        ))}
+      </svg>
+    );
+  }
+  if (cat === 'three-d-sections' || cat === 'animation-presets') {
+    return (
+      <svg viewBox="0 0 160 72" className="w-full h-24 rounded-lg border border-[#D6E6E4]" style={{ background: bg }} aria-hidden="true">
+        <polygon points="80,10 110,26 110,48 80,62 50,48 50,26" fill={cardBg} stroke={accent} strokeWidth="1.5" />
+        <line x1="80" y1="10" x2="80" y2="36" stroke={accent} strokeOpacity="0.6" />
+        <line x1="80" y1="36" x2="110" y2="26" stroke={accent} strokeOpacity="0.6" />
+        <line x1="80" y1="36" x2="50" y2="26" stroke={accent} strokeOpacity="0.6" />
+      </svg>
+    );
+  }
+  if (cat === 'contact-forms' || cat === 'newsletter-enquiry') {
+    return (
+      <svg viewBox="0 0 160 72" className="w-full h-24 rounded-lg border border-[#D6E6E4]" style={{ background: bg }} aria-hidden="true">
+        <rect x="24" y="10" width="112" height="52" rx="6" fill={cardBg} stroke={accent} strokeOpacity="0.35" />
+        <rect x="34" y="18" width="44" height="8" rx="2" fill={bg} stroke={muted} strokeOpacity="0.4" />
+        <rect x="82" y="18" width="44" height="8" rx="2" fill={bg} stroke={muted} strokeOpacity="0.4" />
+        <rect x="34" y="30" width="92" height="12" rx="2" fill={bg} stroke={muted} strokeOpacity="0.4" />
+        <rect x="34" y="46" width="38" height="9" rx="3" fill="#087F7B" />
+      </svg>
+    );
+  }
+  if (cat === 'navigation-headers' || cat === 'footers') {
+    return (
+      <svg viewBox="0 0 160 72" className="w-full h-24 rounded-lg border border-[#D6E6E4]" style={{ background: bg }} aria-hidden="true">
+        <rect x="10" y={cat === 'footers' ? 32 : 12} width="140" height="26" rx="4" fill={cardBg} stroke={accent} strokeOpacity="0.35" />
+        <rect x="18" y={cat === 'footers' ? 40 : 21} width="26" height="8" rx="2" fill={accent} />
+        <rect x="64" y={cat === 'footers' ? 42 : 23} width="18" height="4" rx="1" fill={fg} />
+        <rect x="88" y={cat === 'footers' ? 42 : 23} width="18" height="4" rx="1" fill={fg} />
+        <rect x="114" y={cat === 'footers' ? 40 : 20} width="28" height="9" rx="3" fill="#087F7B" />
       </svg>
     );
   }
   return (
-    <svg viewBox="0 0 120 56" className="w-full h-16 rounded bg-[#040C0D] p-1.5" aria-hidden="true">
-      <rect x="10" y="12" width="55" height="8" rx="2" fill="#00A99D" />
-      <rect x="10" y="25" width="90" height="6" rx="2" fill="#526160" />
-      <rect x="10" y="36" width="32" height="10" rx="3" fill="#087F7B" />
+    <svg viewBox="0 0 160 72" className="w-full h-24 rounded-lg border border-[#D6E6E4]" style={{ background: bg }} aria-hidden="true">
+      {[10, 58, 106].map((x, i) => (
+        <g key={i}>
+          <rect x={x} y="12" width="44" height="48" rx="5" fill={cardBg} stroke={accent} strokeOpacity="0.35" />
+          <rect x={x + 6} y="18" width="32" height="14" rx="3" fill={accent} fillOpacity="0.22" />
+          <rect x={x + 6} y="37" width="28" height="4" rx="1.5" fill={fg} />
+          <rect x={x + 6} y="45" width="22" height="3" rx="1.5" fill={muted} />
+        </g>
+      ))}
     </svg>
   );
 }
 
 export const TemplateLibraryPage: React.FC = () => {
+  const toast = useFeedback();
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
   const [query, setQuery] = useState('');
   const [favorites, setFavorites] = useState<string[]>([]);
   const [savedMsg, setSavedMsg] = useState('');
   const [previewTpl, setPreviewTpl] = useState<TemplateVariation | null>(null);
+  const [previewVp, setPreviewVp] = useState<'desktop' | 'tablet' | 'mobile'>('desktop');
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -59,16 +152,21 @@ export const TemplateLibraryPage: React.FC = () => {
   };
 
   const saveAsCustomTemplate = async (tpl: any) => {
-    await apiFetch('/api/admin/templates', {
-      method: 'POST',
-      body: JSON.stringify({
-        name: `${tpl.name} (Custom Copy)`,
-        category: tpl.category,
-        scope: 'component',
-        config: tpl,
-      }),
-    });
-    setSavedMsg(`Saved "${tpl.name}" to Custom Templates.`);
+    try {
+      await apiFetch('/api/admin/templates', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: `${tpl.name} (Custom Copy)`,
+          category: tpl.category,
+          scope: 'component',
+          config: tpl,
+        }),
+      });
+      setSavedMsg(`Saved "${tpl.name}" to Custom Templates.`);
+      toast.success('Template Saved', `"${tpl.name}" added to My Saved Components.`);
+    } catch (err: any) {
+      toast.error('Save Failed', err.message);
+    }
   };
 
   return (
@@ -133,7 +231,7 @@ export const TemplateLibraryPage: React.FC = () => {
                       <Star className={`w-4 h-4 ${isFav ? 'fill-amber-400 text-amber-400' : 'text-[#778581]'}`} />
                     </button>
                   </div>
-                  <TemplateThumbnail category={tpl.category} />
+                  <TemplateThumbnail tpl={tpl} />
                   <div className="font-bold text-sm flex items-center gap-1.5">
                     <Layers className="w-3.5 h-3.5 text-[#087F7B]" />
                     <span>{tpl.name}</span>
@@ -163,31 +261,56 @@ export const TemplateLibraryPage: React.FC = () => {
       </div>
 
       {previewTpl && (
-        <div className="fixed inset-0 z-50 bg-black/70 flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl max-w-5xl w-full max-h-[88vh] flex flex-col overflow-hidden">
-            <div className="p-4 border-b border-[#D6E6E4] flex items-center justify-between">
+        <div className="fixed inset-0 z-50 bg-black/75 flex items-center justify-center p-4">
+          <div className="bg-white rounded-2xl max-w-6xl w-full max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="p-4 border-b border-[#D6E6E4] flex flex-wrap items-center justify-between gap-3">
               <div>
                 <span className="text-[10px] font-mono uppercase text-[#087F7B]">{previewTpl.categoryLabel}</span>
                 <h3 className="font-bold text-base">{previewTpl.name}</h3>
               </div>
-              <button type="button" onClick={() => setPreviewTpl(null)} className="p-1"><X className="w-5 h-5" /></button>
+              <div className="flex items-center gap-2">
+                {([
+                  ['desktop', Monitor, 'Desktop'],
+                  ['tablet', Tablet, 'Tablet'],
+                  ['mobile', Smartphone, 'Mobile'],
+                ] as const).map(([vp, Icon, lbl]) => (
+                  <button
+                    key={vp}
+                    type="button"
+                    onClick={() => setPreviewVp(vp)}
+                    className={`inline-flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold ${
+                      previewVp === vp ? 'bg-[#087F7B] text-white' : 'bg-[#F4F7F3] text-[#526160]'
+                    }`}
+                  >
+                    <Icon className="w-3.5 h-3.5" /> {lbl}
+                  </button>
+                ))}
+                <button type="button" onClick={() => setPreviewTpl(null)} className="p-1.5 rounded hover:bg-[#F4F7F3]"><X className="w-5 h-5" /></button>
+              </div>
             </div>
-            <div className="flex-1 overflow-y-auto">
-              <ComponentRenderer
-                component={{
-                  id: 'tpl_preview',
-                  category: previewTpl.category,
-                  templateId: previewTpl.id,
-                  name: previewTpl.name,
-                  visible: true,
-                  locked: false,
-                  props: previewTpl.defaultProps,
-                  style: { theme: previewTpl.defaultTheme, borderRadius: 'md', paddingY: 'lg', shadow: 'sm' },
-                  animation: { preset: 'none', durationMs: 300, delayMs: 0, easing: 'ease', direction: 'up', trigger: 'onLoad', intensity: 50, repeat: false, staggerIntervalMs: 80, reducedMotionFallback: 'fade' },
-                  threeD: { enabled: false, sceneType: 'device-mockup', deviceFrame: 'laptop', autoRotate: false, rotationSpeed: 0.5, floatingEffect: false, cursorInteraction: false, lightingIntensity: 1, backgroundColor: '#040C0D', mobileEnabled: false },
-                  responsive: {},
-                }}
-              />
+            <div className="flex-1 overflow-y-auto p-4 bg-[#0E1D1E]">
+              <ScaledViewportFrame
+                targetWidth={previewVp === 'mobile' ? 390 : previewVp === 'tablet' ? 768 : 1280}
+                maxHeight={560}
+                label={`${previewTpl.name} · ${previewVp.toUpperCase()}`}
+              >
+                <ComponentRenderer
+                  viewport={previewVp}
+                  component={{
+                    id: 'tpl_preview',
+                    category: previewTpl.category,
+                    templateId: previewTpl.id,
+                    name: previewTpl.name,
+                    visible: true,
+                    locked: false,
+                    props: previewTpl.defaultProps,
+                    style: { theme: previewTpl.defaultTheme, borderRadius: 'md', paddingY: 'lg', shadow: 'sm' },
+                    animation: { preset: 'none', durationMs: 300, delayMs: 0, easing: 'ease', direction: 'up', trigger: 'onLoad', intensity: 50, repeat: false, staggerIntervalMs: 80, reducedMotionFallback: 'fade' },
+                    threeD: { enabled: false, sceneType: 'device-mockup', deviceFrame: 'laptop', autoRotate: false, rotationSpeed: 0.5, floatingEffect: false, cursorInteraction: false, lightingIntensity: 1, backgroundColor: '#040C0D', mobileEnabled: false },
+                    responsive: {},
+                  }}
+                />
+              </ScaledViewportFrame>
             </div>
           </div>
         </div>

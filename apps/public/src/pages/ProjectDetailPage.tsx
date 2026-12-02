@@ -67,11 +67,13 @@ export const ProjectDetailPage: React.FC<{ bootstrap: any }> = ({ bootstrap }) =
               </div>
             </div>
             <div className="lg:col-span-6">
-              <img
-                src={project.image}
-                alt={project.name}
-                className="w-full rounded-2xl border border-[#00A99D]/25 shadow-2xl"
-              />
+              <div className="rounded-2xl border border-[#00A99D]/25 bg-[#071415] p-2 shadow-2xl overflow-hidden flex items-center justify-center">
+                <img
+                  src={project.image}
+                  alt={project.name}
+                  className="w-full max-h-[420px] object-contain rounded-xl"
+                />
+              </div>
             </div>
           </div>
         </div>

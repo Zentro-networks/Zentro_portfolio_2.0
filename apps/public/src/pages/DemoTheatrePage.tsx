@@ -24,6 +24,8 @@ import {
 import { DeviceMockupFrame } from '@zentro/three-d';
 import { formatDuration, sanitizeUrl } from '@zentro/utilities';
 import { trackEvent } from '../lib/api';
+import { LiveWebsitePreview } from '../components/LiveWebsitePreview';
+import { ScreenshotCarousel } from '../components/ScreenshotCarousel';
 
 type TheatreMode =
   | 'cinematic'
@@ -364,7 +366,7 @@ export const DemoTheatrePage: React.FC<{ bootstrap: any }> = ({ bootstrap }) => 
                   <img
                     src={d.thumbnail_url || product.heroImage}
                     alt={d.title}
-                    className="w-16 h-11 rounded object-cover shrink-0 bg-black"
+                    className="w-16 h-11 rounded object-contain shrink-0 bg-black"
                   />
                   <div className="min-w-0">
                     <div className="text-xs font-bold truncate">{d.title}</div>
@@ -450,16 +452,30 @@ export const DemoTheatrePage: React.FC<{ bootstrap: any }> = ({ bootstrap }) => 
 
         {/* MODE 4: GUIDED WALKTHROUGH */}
         {mode === 'guided' && workflow.length > 0 && (
-          <div className="rounded-2xl bg-[#071415] border border-[#00A99D]/25 p-6 sm:p-10 space-y-6">
-            <div className="flex items-center justify-between">
-              <span className="font-mono text-xs text-[#00A99D]">
-                STEP {workflow[guidedStep]?.step} OF {String(workflow.length).padStart(2, '0')}
-              </span>
+          <div className="rounded-2xl bg-[#071415] border border-[#00A99D]/25 p-6 sm:p-8 space-y-6">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {workflow.map((w: any, idx: number) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setGuidedStep(idx)}
+                    className={`px-2.5 py-1 rounded-md font-mono text-xs transition-colors ${
+                      guidedStep === idx
+                        ? 'bg-[#087F7B] text-white font-bold'
+                        : 'bg-[#040C0D] text-[#9FAEAD] hover:text-white border border-white/10'
+                    }`}
+                  >
+                    {String(w.step || idx + 1).padStart(2, '0')}
+                  </button>
+                ))}
+              </div>
               <div className="flex gap-2">
                 <button
                   type="button"
                   disabled={guidedStep === 0}
                   onClick={() => setGuidedStep((s) => Math.max(0, s - 1))}
+                  aria-label="Previous walkthrough step"
                   className="p-2 rounded-lg bg-[#040C0D] border border-white/15 disabled:opacity-40"
                 >
                   <ChevronLeft className="w-4 h-4" />
@@ -468,123 +484,133 @@ export const DemoTheatrePage: React.FC<{ bootstrap: any }> = ({ bootstrap }) => 
                   type="button"
                   disabled={guidedStep === workflow.length - 1}
                   onClick={() => setGuidedStep((s) => Math.min(workflow.length - 1, s + 1))}
+                  aria-label="Next walkthrough step"
                   className="p-2 rounded-lg bg-[#087F7B] text-white disabled:opacity-40"
                 >
                   <ChevronRight className="w-4 h-4" />
                 </button>
               </div>
             </div>
-            <h2 className="text-2xl font-bold">{workflow[guidedStep]?.title}</h2>
-            <p className="text-[#9FAEAD] max-w-2xl">{workflow[guidedStep]?.description}</p>
-            {workflow[guidedStep]?.outcome && (
-              <p className="text-sm font-semibold text-[#00A99D]">Outcome: {workflow[guidedStep].outcome}</p>
-            )}
+            <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
+              <div className="lg:col-span-6 space-y-3">
+                <span className="font-mono text-xs text-[#00A99D]">
+                  STEP {workflow[guidedStep]?.step || guidedStep + 1} OF {String(workflow.length).padStart(2, '0')}
+                </span>
+                <h2 className="zentro-section-heading">{workflow[guidedStep]?.title}</h2>
+                <p className="text-[#9FAEAD] zentro-body">{workflow[guidedStep]?.description}</p>
+                {workflow[guidedStep]?.outcome && (
+                  <p className="text-sm font-semibold text-[#00A99D]">Outcome: {workflow[guidedStep].outcome}</p>
+                )}
+              </div>
+              <div className="lg:col-span-6">
+                <div className="rounded-xl overflow-hidden bg-[#040C0D] border border-white/10 p-2">
+                  <img
+                    src={
+                      modules[guidedStep % Math.max(1, modules.length)]?.previewImage ||
+                      currentDemo?.thumbnail_url ||
+                      product.heroImage
+                    }
+                    alt={workflow[guidedStep]?.title || product.name}
+                    className="w-full max-h-[360px] object-contain rounded-lg"
+                  />
+                </div>
+              </div>
+            </div>
           </div>
         )}
 
         {/* MODE 5: DEVICE SWITCHING */}
         {mode === 'device' && (
-          <div className="rounded-2xl bg-[#071415] border border-[#00A99D]/25 p-6 space-y-6">
-            <div className="flex items-center justify-center gap-3">
-              {[
-                { id: 'desktop', label: 'Desktop', icon: Monitor },
-                { id: 'tablet', label: 'Tablet', icon: Tablet },
-                { id: 'mobile', label: 'Mobile', icon: Smartphone },
-              ].map((d) => {
-                const Icon = d.icon;
-                return (
-                  <button
-                    key={d.id}
-                    type="button"
-                    onClick={() => setDeviceView(d.id as any)}
-                    className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold ${
-                      deviceView === d.id ? 'bg-[#087F7B] text-white' : 'bg-[#040C0D] text-[#9FAEAD]'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4" /> {d.label}
-                  </button>
-                );
-              })}
-            </div>
-            <DeviceMockupFrame
-              screenshotUrl={currentDemo?.thumbnail_url || product.heroImage}
-              title={`${product.name} · ${deviceView.toUpperCase()}`}
-              device={deviceView}
-            />
+          <div className="space-y-4">
+            {product.liveUrl || product.demoUrl ? (
+              <LiveWebsitePreview
+                liveUrl={product.demoUrl || product.liveUrl}
+                title={product.name}
+                fallbackImage={currentDemo?.thumbnail_url || product.heroImage}
+              />
+            ) : (
+              <div className="rounded-2xl bg-[#071415] border border-[#00A99D]/25 p-6 space-y-6">
+                <div className="flex items-center justify-center gap-3">
+                  {[
+                    { id: 'desktop', label: 'Desktop', icon: Monitor },
+                    { id: 'tablet', label: 'Tablet', icon: Tablet },
+                    { id: 'mobile', label: 'Mobile', icon: Smartphone },
+                  ].map((d) => {
+                    const Icon = d.icon;
+                    return (
+                      <button
+                        key={d.id}
+                        type="button"
+                        onClick={() => setDeviceView(d.id as any)}
+                        className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold ${
+                          deviceView === d.id ? 'bg-[#087F7B] text-white' : 'bg-[#040C0D] text-[#9FAEAD]'
+                        }`}
+                      >
+                        <Icon className="w-4 h-4" /> {d.label}
+                      </button>
+                    );
+                  })}
+                </div>
+                <DeviceMockupFrame
+                  screenshotUrl={currentDemo?.thumbnail_url || product.heroImage}
+                  title={`${product.name} · ${deviceView.toUpperCase()}`}
+                  device={deviceView}
+                />
+              </div>
+            )}
           </div>
         )}
 
         {/* MODE 6: SCREENSHOTS & ZOOM */}
         {mode === 'screenshot' && (
-          <div className="space-y-6">
-            <div className="flex justify-end">
-              <button
-                type="button"
-                onClick={() => setZoomed((z) => !z)}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg bg-[#071415] border border-[#00A99D]/30 text-xs font-semibold"
-              >
-                <ZoomIn className="w-4 h-4 text-[#00A99D]" />
-                {zoomed ? 'Reset Zoom' : 'Zoom Active View'}
-              </button>
-            </div>
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-              {modules
-                .filter((m) => m.previewImage)
-                .map((m) => (
-                  <div
-                    key={m.id}
-                    className={`rounded-xl overflow-hidden border border-[#00A99D]/20 bg-[#071415] transition-transform ${
-                      zoomed ? 'scale-105' : ''
-                    }`}
-                  >
-                    <img src={m.previewImage} alt={m.name} loading="lazy" className="w-full aspect-video object-cover" />
-                    <div className="p-3 text-xs font-semibold">{m.name}</div>
-                  </div>
-                ))}
-            </div>
+          <div className="rounded-2xl bg-[#F4F7F3] text-[#172524] p-5 sm:p-8 border border-[#D6E6E4]">
+            <ScreenshotCarousel
+              title={`${product.name} — Module Screenshots`}
+              shots={[
+                ...(product.heroImage ? [{ src: product.heroImage, label: `${product.name} Overview` }] : []),
+                ...modules
+                  .filter((m) => m.previewImage)
+                  .map((m) => ({ src: m.previewImage, label: m.name })),
+              ]}
+              settings={{ autoplay: true, durationMs: 4000, imageFit: 'contain', showDots: true }}
+            />
           </div>
         )}
 
         {/* MODE 7: LIVE EXPERIENCE */}
         {mode === 'live' && (
-          <div className="rounded-2xl bg-[#071415] border border-[#00A99D]/30 p-8 space-y-5">
-            <div className="flex items-start gap-3 p-4 rounded-xl bg-[#040C0D] border border-amber-500/30 text-xs text-amber-200">
-              <ShieldAlert className="w-5 h-5 text-amber-400 shrink-0" />
-              <div>
-                <p className="font-bold">External Live Application & Security Notice</p>
-                <p className="text-white/75 mt-1">
+          <div className="space-y-5">
+            <LiveWebsitePreview
+              liveUrl={product.demoUrl || product.liveUrl}
+              title={product.name}
+              fallbackImage={currentDemo?.thumbnail_url || product.heroImage}
+            />
+            <div className="rounded-2xl bg-[#071415] border border-[#00A99D]/30 p-6 flex flex-wrap items-center justify-between gap-4">
+              <div className="flex items-start gap-3 text-xs text-[#9FAEAD] max-w-2xl">
+                <ShieldAlert className="w-5 h-5 text-[#00A99D] shrink-0" />
+                <span>
                   Production platforms enforce authentication and frame-ancestor security headers. Launch the live
                   application in a dedicated browser tab or request a guided walkthrough with ZENTRO NETWORKS.
-                </p>
+                </span>
               </div>
-            </div>
-            <div className="flex flex-wrap gap-3">
-              {product.liveUrl && (
-                <a
-                  href={sanitizeUrl(product.liveUrl)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-lg bg-[#087F7B] hover:bg-[#00A99D] text-white text-sm font-semibold"
+              <div className="flex flex-wrap gap-3">
+                {product.liveUrl && (
+                  <a
+                    href={sanitizeUrl(product.liveUrl)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-[#087F7B] hover:bg-[#00A99D] text-white text-xs font-semibold"
+                  >
+                    Launch {product.name} Live <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                )}
+                <Link
+                  to={`/contact?product=${product.slug}`}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg border border-white/20 text-white hover:bg-white/5 text-xs font-semibold"
                 >
-                  Launch {product.name} Live <ExternalLink className="w-4 h-4" />
-                </a>
-              )}
-              {product.demoUrl && (
-                <a
-                  href={sanitizeUrl(product.demoUrl)}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="inline-flex items-center gap-2 px-6 py-3 rounded-lg border border-[#00A99D]/40 text-[#95F2ED] hover:bg-[#0E1D1E] text-sm font-semibold"
-                >
-                  {product.demoLabel || 'Open Live Demo'} <ExternalLink className="w-4 h-4" />
-                </a>
-              )}
-              <Link
-                to={`/contact?product=${product.slug}`}
-                className="inline-flex items-center gap-2 px-6 py-3 rounded-lg border border-white/20 text-white hover:bg-white/5 text-sm font-semibold"
-              >
-                Schedule Guided Demo
-              </Link>
+                  Schedule Guided Demo
+                </Link>
+              </div>
             </div>
           </div>
         )}

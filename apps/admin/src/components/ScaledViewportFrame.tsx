@@ -64,16 +64,24 @@ export const ScaledViewportFrame: React.FC<ScaledViewportFrameProps> = ({
 
       <div
         style={{ maxHeight }}
-        className="overflow-auto rounded-xl border border-[#00A99D]/30 bg-[#040C0D]"
+        className="overflow-auto rounded-xl border border-[#00A99D]/30 bg-[#040C0D] p-4 flex justify-center items-start"
       >
         <div
           style={{
-            width: targetWidth,
-            transform: `scale(${scale})`,
-            transformOrigin: 'top left',
+            width: Math.round(targetWidth * scale),
+            minWidth: Math.round(targetWidth * scale),
           }}
+          className="mx-auto shadow-2xl rounded-lg overflow-hidden bg-white"
         >
-          {children}
+          <div
+            style={{
+              width: targetWidth,
+              transform: `scale(${scale})`,
+              transformOrigin: 'top left',
+            }}
+          >
+            {children}
+          </div>
         </div>
       </div>
     </div>

@@ -5,10 +5,30 @@ import { CheckCircle2, Clock, History, Monitor, Rocket, ShieldAlert, Smartphone,
 import { PageRenderer } from '@zentro/renderer';
 import { apiFetch } from '../lib/api';
 import { ScaledViewportFrame } from '../components/ScaledViewportFrame';
+import { useFeedback } from '../components/FeedbackContext';
+
+const PUBLIC_ORIGIN =
+  (import.meta as any).env?.VITE_PUBLIC_APP_URL ||
+  (typeof window !== 'undefined' && window.location.port === '5174'
+    ? 'http://localhost:5173'
+    : 'https://zentro-portfolio-public.vercel.app');
+
+const SYSTEM_PUBLIC_ROUTES = [
+  { key: 'route:/about', label: 'About Us (/about)', path: '/about' },
+  { key: 'route:/products', label: 'Products Hub (/products)', path: '/products' },
+  { key: 'route:/products/zentro-buildmart', label: 'ZENTRO BUILDMART (/products/zentro-buildmart)', path: '/products/zentro-buildmart' },
+  { key: 'route:/products/zentro-fitness', label: 'ZENTRO FITNESS (/products/zentro-fitness)', path: '/products/zentro-fitness' },
+  { key: 'route:/projects', label: 'Projects Hub (/projects)', path: '/projects' },
+  { key: 'route:/services', label: 'Services (/services)', path: '/services' },
+  { key: 'route:/expertise', label: 'Expertise & Team (/expertise)', path: '/expertise' },
+  { key: 'route:/demo-theatre', label: 'Demo Theatre (/demo-theatre)', path: '/demo-theatre' },
+  { key: 'route:/contact', label: 'Contact & Enquiry (/contact)', path: '/contact' },
+];
 
 export const PreviewPublishingPage: React.FC<{ mode?: 'preview' | 'publishing' }> = ({ mode = 'preview' }) => {
   const [searchParams, setSearchParams] = useSearchParams();
   const qc = useQueryClient();
+  const toast = useFeedback();
 
   const { data: pagesRes } = useQuery({ queryKey: ['admin-pages'], queryFn: () => apiFetch('/api/admin/pages') });
   const { data: pubRes } = useQuery({ queryKey: ['public-bootstrap-admin'], queryFn: () => apiFetch('/api/public/bootstrap') });
@@ -16,7 +36,8 @@ export const PreviewPublishingPage: React.FC<{ mode?: 'preview' | 'publishing' }
 
   const pages: any[] = pagesRes?.pages || [];
   const selectedSlug = searchParams.get('page') || pages[0]?.slug || 'home';
-  const activePage = pages.find((p) => p.slug === selectedSlug) || pages[0];
+  const systemRoute = SYSTEM_PUBLIC_ROUTES.find((r) => r.key === selectedSlug);
+  const activePage = systemRoute ? undefined : pages.find((p) => p.slug === selectedSlug) || pages[0];
   const overviewItem = (overviewRes?.pages || []).find((p: any) => p.id === activePage?.id);
 
   const { data: revRes } = useQuery({
@@ -51,10 +72,13 @@ export const PreviewPublishingPage: React.FC<{ mode?: 'preview' | 'publishing' }
           validationPassed,
         }),
       });
-      setFeedback({ type: 'ok', text: '3-Device responsive review recorded for current draft revision.' });
+      const okText = '3-Device responsive review recorded for current draft revision.';
+      setFeedback({ type: 'ok', text: okText });
+      toast.success('3-Device Review Recorded', okText);
       qc.invalidateQueries({ queryKey: ['publishing-overview'] });
     } catch (err: any) {
       setFeedback({ type: 'err', text: err.message });
+      toast.error('Review Failed', err.message);
     }
   };
 
@@ -70,11 +94,14 @@ export const PreviewPublishingPage: React.FC<{ mode?: 'preview' | 'publishing' }
           revisionId: activePage.draft_revision_id,
         }),
       });
-      setFeedback({ type: 'ok', text: `Published "${activePage.title}" to the live public portfolio.` });
+      const okText = `Published "${activePage.title}" to the live public portfolio.`;
+      setFeedback({ type: 'ok', text: okText });
+      toast.success('Published Live', okText);
       qc.invalidateQueries({ queryKey: ['admin-pages'] });
       qc.invalidateQueries({ queryKey: ['publishing-overview'] });
     } catch (err: any) {
       setFeedback({ type: 'err', text: err.message });
+      toast.error('Publish Blocked', err.message);
     }
   };
 
@@ -95,11 +122,19 @@ export const PreviewPublishingPage: React.FC<{ mode?: 'preview' | 'publishing' }
 
   const rollback = async (targetRevisionId: string) => {
     if (!activePage) return;
+    const confirmed = await toast.confirm({
+      title: 'Rollback Page Revision?',
+      message: `Restore "${activePage.title}" to revision ${targetRevisionId}?`,
+      confirmLabel: 'Rollback',
+      destructive: true,
+    });
+    if (!confirmed) return;
     await apiFetch('/api/admin/publishing/rollback', {
       method: 'POST',
       body: JSON.stringify({ pageId: activePage.id, targetRevisionId }),
     });
     setFeedback({ type: 'ok', text: `Rolled back to revision ${targetRevisionId}.` });
+    toast.success('Rollback Complete', `Restored revision ${targetRevisionId}.`);
     qc.invalidateQueries({ queryKey: ['admin-pages'] });
     qc.invalidateQueries({ queryKey: ['publishing-overview'] });
   };
@@ -126,13 +161,23 @@ export const PreviewPublishingPage: React.FC<{ mode?: 'preview' | 'publishing' }
         <select
           value={selectedSlug}
           onChange={(e) => setSearchParams({ page: e.target.value })}
+          aria-label="Select page to preview"
           className="px-3 py-2 rounded-lg bg-white border border-[#D6E6E4] text-xs font-bold"
         >
-          {pages.map((p) => (
-            <option key={p.id} value={p.slug}>
-              {p.title} (/{p.slug})
-            </option>
-          ))}
+          <optgroup label="CMS Pages (3-Device Gate)">
+            {pages.map((p) => (
+              <option key={p.id} value={p.slug}>
+                {p.title} (/{p.slug})
+              </option>
+            ))}
+          </optgroup>
+          <optgroup label="Live System Pages">
+            {SYSTEM_PUBLIC_ROUTES.map((r) => (
+              <option key={r.key} value={r.key}>
+                {r.label}
+              </option>
+            ))}
+          </optgroup>
         </select>
       </div>
 
@@ -253,8 +298,45 @@ export const PreviewPublishingPage: React.FC<{ mode?: 'preview' | 'publishing' }
         )}
       </div>
 
-      {/* Actual Shared Renderer Preview Frames */}
-      {activePage?.draftContent && (
+      {/* Actual Shared Renderer Preview Frames OR Live System Route Frames */}
+      {systemRoute ? (
+        <div className="rounded-2xl bg-[#0E1D1E] p-4 overflow-x-auto">
+          {deviceTab === 'all' ? (
+            <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">
+              {([
+                ['desktop', desktopWidth],
+                ['tablet', 768],
+                ['mobile', 390],
+              ] as const).map(([vp, w]) => (
+                <ScaledViewportFrame key={vp} targetWidth={w} maxHeight={520} label={`${vp.toUpperCase()} (${w}px)`}>
+                  <iframe
+                    src={`${PUBLIC_ORIGIN}${systemRoute.path}`}
+                    title={`${systemRoute.label} ${vp}`}
+                    style={{ width: w, height: 760 }}
+                    className="border-0 bg-white block"
+                  />
+                </ScaledViewportFrame>
+              ))}
+            </div>
+          ) : (
+            <ScaledViewportFrame
+              targetWidth={deviceTab === 'mobile' ? 390 : deviceTab === 'tablet' ? 768 : desktopWidth}
+              maxHeight={640}
+              label={`${systemRoute.label} · ${deviceTab.toUpperCase()}`}
+            >
+              <iframe
+                src={`${PUBLIC_ORIGIN}${systemRoute.path}`}
+                title={`${systemRoute.label} ${deviceTab}`}
+                style={{
+                  width: deviceTab === 'mobile' ? 390 : deviceTab === 'tablet' ? 768 : desktopWidth,
+                  height: 780,
+                }}
+                className="border-0 bg-white block"
+              />
+            </ScaledViewportFrame>
+          )}
+        </div>
+      ) : activePage?.draftContent && (
         <div className="rounded-2xl bg-[#0E1D1E] p-4 overflow-x-auto">
           {deviceTab === 'all' ? (
             <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 items-start">

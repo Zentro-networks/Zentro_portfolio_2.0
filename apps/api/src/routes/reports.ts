@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import path from 'node:path';
 import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
@@ -337,20 +338,30 @@ reportsRouter.post('/generate/pdf', requirePermission('export'), async (req, res
   doc.pipe(res);
 
   const pageWidth = doc.page.width - doc.page.margins.left - doc.page.margins.right;
-  const logoPath = path.resolve(process.cwd(), '../public/public/zentro-logo.png');
+  const currentDir =
+    typeof __dirname !== 'undefined' ? __dirname : path.dirname(fileURLToPath(import.meta.url));
+  const candidateLogos = [
+    path.resolve(currentDir, '../../assets/zentro-logo.png'),
+    path.resolve(process.cwd(), 'assets/zentro-logo.png'),
+    path.resolve(process.cwd(), 'apps/api/assets/zentro-logo.png'),
+    path.resolve(process.cwd(), '../public/public/logos/zentro_logo_1.png'),
+  ];
+  const logoPath = candidateLogos.find((p) => fs.existsSync(p));
 
   // Branded Header Banner
   doc.rect(doc.page.margins.left, 32, pageWidth, 64).fill('#040C0D');
-  if (fs.existsSync(logoPath)) {
+  let titleOffsetX = 16;
+  if (logoPath) {
     try {
-      doc.image(logoPath, doc.page.margins.left + 12, 42, { height: 42 });
+      doc.image(logoPath, doc.page.margins.left + 12, 46, { height: 34 });
+      titleOffsetX = 132;
     } catch {
       // Fallback text logo below
     }
   }
-  doc.fillColor('#00A99D').fontSize(9).text('ZENTRO NETWORKS · CONNECT. CREATE. CONQUER.', doc.page.margins.left + 68, 44);
-  doc.fillColor('#FFFFFF').fontSize(16).text(title, doc.page.margins.left + 68, 58, { width: pageWidth - 220 });
-  doc.fillColor('#9FAEAD').fontSize(8).text(`Report ID: ${reportId}\nPeriod: ${data.periodLabel}\nGenerated: ${new Date().toLocaleString()}`, doc.page.margins.left + pageWidth - 170, 42, { width: 158, align: 'right' });
+  doc.fillColor('#00A99D').fontSize(8.5).text('ZENTRO NETWORKS · CONNECT. CREATE. CONQUER.', doc.page.margins.left + titleOffsetX, 42);
+  doc.fillColor('#FFFFFF').fontSize(14).text(title, doc.page.margins.left + titleOffsetX, 56, { width: pageWidth - titleOffsetX - 165 });
+  doc.fillColor('#9FAEAD').fontSize(7.5).text(`Report ID: ${reportId}\nPeriod: ${data.periodLabel}\nGenerated: ${new Date().toLocaleString()}`, doc.page.margins.left + pageWidth - 165, 42, { width: 153, align: 'right' });
 
   doc.y = 112;
   doc.fillColor('#172524').fontSize(11).text('Executive KPI Summary', { underline: false });

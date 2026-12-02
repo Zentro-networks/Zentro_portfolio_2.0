@@ -23,7 +23,7 @@ export type PreviewDeviceKey =
 
 const DEVICES: Record<PreviewDeviceKey, { label: string; width: number; height: number; icon: React.ComponentType<any> }> = {
   desktop: { label: 'Desktop', width: 1440, height: 900, icon: Monitor },
-  laptop: { label: 'Laptop', width: 1366, height: 768, icon: Laptop },
+  laptop: { label: 'Laptop', width: 1280, height: 800, icon: Laptop },
   'tablet-portrait': { label: 'Tablet Portrait', width: 768, height: 1024, icon: Tablet },
   'tablet-landscape': { label: 'Tablet Landscape', width: 1024, height: 768, icon: Tablet },
   'mobile-portrait': { label: 'Mobile Portrait', width: 390, height: 844, icon: Smartphone },
@@ -51,6 +51,7 @@ export const LiveWebsitePreview: React.FC<LiveWebsitePreviewProps> = ({
   const defaultDev = previewSettings.defaultDevice && DEVICES[previewSettings.defaultDevice] ? previewSettings.defaultDevice : 'desktop';
   const [device, setDevice] = useState<PreviewDeviceKey>(defaultDev);
   const [reloadKey, setReloadKey] = useState(0);
+  const [checkingEmbed, setCheckingEmbed] = useState(true);
   const [loading, setLoading] = useState(true);
   const [useFallback, setUseFallback] = useState(false);
   const [fallbackReason, setFallbackReason] = useState<string>('');
@@ -65,26 +66,35 @@ export const LiveWebsitePreview: React.FC<LiveWebsitePreviewProps> = ({
 
   useEffect(() => {
     if (!hasValidUrl || !liveUrl) {
+      setCheckingEmbed(false);
       setLoading(false);
       return;
     }
     let cancelled = false;
+    setCheckingEmbed(true);
+    setUseFallback(false);
     setLoading(true);
     setFallbackReason('');
     fetch(`${API_BASE}/api/public/preview-check?url=${encodeURIComponent(liveUrl)}`)
       .then((r) => r.json())
       .then((d) => {
         if (cancelled) return;
+        setCheckingEmbed(false);
         if (d && d.embeddable === false) {
           setUseFallback(true);
-          setFallbackReason(d.reason || 'Live iframe embedding is restricted by the target website.');
+          setFallbackReason(d.reason || 'Live iframe embedding is restricted by the target host security policy.');
           setLoading(false);
         }
       })
-      .catch(() => {});
+      .catch(() => {
+        if (!cancelled) setCheckingEmbed(false);
+      });
 
     const timeoutId = window.setTimeout(() => {
-      if (!cancelled) setLoading(false);
+      if (!cancelled) {
+        setCheckingEmbed(false);
+        setLoading(false);
+      }
     }, 9000);
 
     return () => {
@@ -96,15 +106,22 @@ export const LiveWebsitePreview: React.FC<LiveWebsitePreviewProps> = ({
   useEffect(() => {
     const updateSize = () => {
       if (stageRef.current) {
-        setContainerWidth(Math.max(280, stageRef.current.clientWidth - 24));
+        setContainerWidth(Math.max(260, stageRef.current.clientWidth - 32));
       }
     };
     updateSize();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(updateSize) : null;
+    if (ro && stageRef.current) ro.observe(stageRef.current);
     window.addEventListener('resize', updateSize);
-    return () => window.removeEventListener('resize', updateSize);
+    return () => {
+      window.removeEventListener('resize', updateSize);
+      ro?.disconnect();
+    };
   }, [isFullscreen]);
 
-  const scale = Math.min(1, containerWidth / spec.width);
+  const maxStageHeight = isFullscreen && typeof window !== 'undefined' ? Math.max(420, window.innerHeight - 170) : 600;
+  const scale = Math.min(1, containerWidth / spec.width, maxStageHeight / spec.height);
+  const scaledWidth = Math.round(spec.width * scale);
   const scaledHeight = Math.round(spec.height * scale);
 
   const toggleFullscreen = () => {
@@ -219,11 +236,16 @@ export const LiveWebsitePreview: React.FC<LiveWebsitePreviewProps> = ({
       </div>
 
       {/* Preview Stage (Standard Browser Cursor — Zero Custom Cursor Overlay) */}
-      <div ref={stageRef} className="p-3 sm:p-4 bg-[#040C0D] flex flex-col items-center justify-center">
-        {hasValidUrl && !useFallback ? (
+      <div ref={stageRef} className="p-4 bg-[#040C0D] flex flex-col items-center justify-center min-h-[360px]">
+        {hasValidUrl && checkingEmbed ? (
+          <div className="py-20 flex flex-col items-center justify-center gap-2 text-xs font-mono text-[#95F2ED]">
+            <RotateCw className="w-5 h-5 animate-spin text-[#00A99D]" />
+            <span>Verifying live embed headers for {spec.label}...</span>
+          </div>
+        ) : hasValidUrl && !useFallback ? (
           <div
-            style={{ width: Math.round(spec.width * scale), height: scaledHeight }}
-            className="relative rounded-xl overflow-hidden border border-[#00A99D]/30 bg-white shadow-2xl"
+            style={{ width: scaledWidth, height: scaledHeight }}
+            className="relative rounded-xl overflow-hidden border border-[#00A99D]/30 bg-white shadow-2xl mx-auto"
           >
             {loading && (
               <div className="absolute inset-0 z-10 bg-[#040C0D]/90 flex flex-col items-center justify-center gap-2 text-xs font-mono text-[#95F2ED]">

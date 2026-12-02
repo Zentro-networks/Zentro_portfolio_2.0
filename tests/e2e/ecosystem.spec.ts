@@ -40,7 +40,8 @@ test.describe('ZENTRO NETWORKS 2.0 End-to-End Verification', () => {
 
     await page.goto(`${PUBLIC_URL}/projects/servora-qr-restaurant-platform`, { waitUntil: 'networkidle' });
     await expect(page.getByText('1 / 5')).toBeVisible();
-    await page.getByRole('button', { name: 'Next screenshot' }).click();
+    await expect(page.getByRole('button', { name: 'Next screenshot' })).toHaveCount(0);
+    await page.getByRole('tab', { name: /Go to slide 2/i }).click();
     await expect(page.getByText('2 / 5')).toBeVisible();
     await expect(page.getByText('Live Website Preview')).toBeVisible();
 
@@ -134,6 +135,12 @@ test.describe('ZENTRO NETWORKS 2.0 End-to-End Verification', () => {
       data: { entityType: 'page', entityId: created.id, revisionId: created.draftRevisionId },
     });
     expect(okPub.ok()).toBe(true);
+
+    // Clean up E2E test page so Supabase stays clean
+    const delRes = await request.delete(`${API_URL}/api/admin/pages/${created.id}`, {
+      headers: { Authorization: `Bearer ${saToken}` },
+    });
+    expect(delRes.ok()).toBe(true);
   });
 
   test('Admin Control Centre UI login, dashboard, builder, studios, and preview studio', async ({ page }) => {

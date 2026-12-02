@@ -111,11 +111,11 @@ code, pre, .font-mono {
 }
 
 /* ==========================================================================
-   ZENTRO NETWORKS 2.0 — RESPONSIVE TYPOGRAPHY SYSTEM (Change 1)
+   ZENTRO NETWORKS 2.0 — RESPONSIVE TYPOGRAPHY SYSTEM (Change 01)
    ========================================================================== */
 .zentro-hero-heading {
-  font-size: clamp(1.875rem, 1.5rem + 1.5vw, 3.125rem); /* 30px -> 50px */
-  line-height: 1.12;
+  font-size: clamp(1.625rem, 1.35rem + 1.15vw, 2.75rem); /* 26px -> 44px */
+  line-height: 1.15;
   letter-spacing: -0.02em;
   word-spacing: normal;
   font-weight: 700;
@@ -123,8 +123,8 @@ code, pre, .font-mono {
 }
 
 .zentro-page-heading {
-  font-size: clamp(1.625rem, 1.35rem + 1.1vw, 2.625rem); /* 26px -> 42px */
-  line-height: 1.16;
+  font-size: clamp(1.5rem, 1.25rem + 0.9vw, 2.25rem); /* 24px -> 36px */
+  line-height: 1.18;
   letter-spacing: -0.015em;
   word-spacing: normal;
   font-weight: 700;
@@ -132,7 +132,7 @@ code, pre, .font-mono {
 }
 
 .zentro-section-heading {
-  font-size: clamp(1.375rem, 1.2rem + 0.65vw, 1.9375rem); /* 22px -> 31px */
+  font-size: clamp(1.25rem, 1.1rem + 0.6vw, 1.75rem); /* 20px -> 28px */
   line-height: 1.24;
   letter-spacing: -0.01em;
   word-spacing: normal;
@@ -141,7 +141,7 @@ code, pre, .font-mono {
 }
 
 .zentro-card-heading {
-  font-size: clamp(1.0625rem, 1rem + 0.25vw, 1.3125rem); /* 17px -> 21px */
+  font-size: clamp(0.9375rem, 0.9rem + 0.25vw, 1.1875rem); /* 15px -> 19px */
   line-height: 1.32;
   letter-spacing: -0.005em;
   word-spacing: normal;
@@ -149,35 +149,36 @@ code, pre, .font-mono {
 }
 
 .zentro-body {
-  font-size: clamp(0.9375rem, 0.9rem + 0.15vw, 1.0625rem); /* 15px -> 17px */
-  line-height: 1.65;
+  font-size: clamp(0.875rem, 0.85rem + 0.15vw, 1rem); /* 14px -> 16px */
+  line-height: 1.6;
   letter-spacing: 0;
   word-spacing: normal;
-  max-width: 68ch;
+  max-width: 65ch;
 }
 
 .zentro-eyebrow {
-  font-size: clamp(0.6875rem, 0.66rem + 0.1vw, 0.8125rem); /* 11px -> 13px */
+  font-size: clamp(0.6875rem, 0.66rem + 0.1vw, 0.75rem); /* 11px -> 12px */
   line-height: 1.4;
   letter-spacing: 0.12em;
   font-weight: 600;
   text-transform: uppercase;
 }
 
-/* Consistent Interactive Card Highlighting & About/Expertise Hover (Change 2) */
+/* Consistent Interactive Card Highlighting, Touch Pulse & Reduced Motion (Change 03) */
 .zentro-interactive,
 .zentro-card-interactive {
   transition: border-color 240ms cubic-bezier(0.22, 1, 0.36, 1),
               box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1),
               transform 240ms cubic-bezier(0.22, 1, 0.36, 1),
               background-color 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  -webkit-tap-highlight-color: rgba(0, 169, 157, 0.18);
 }
 
 .zentro-interactive:hover,
 .zentro-card-interactive:hover {
   border-color: #00A99D;
   box-shadow: 0 14px 30px -8px rgba(0, 169, 157, 0.2), 0 4px 12px -4px rgba(4, 12, 13, 0.08);
-  transform: translateY(-4px);
+  transform: translateY(-3px);
 }
 
 .zentro-card-interactive:hover {
@@ -207,6 +208,15 @@ code, pre, .font-mono {
 .zentro-card-interactive:active {
   transform: translateY(-1px) scale(0.99);
   border-color: #00A99D;
+  box-shadow: 0 8px 20px -6px rgba(0, 169, 157, 0.25);
+}
+
+@media (hover: none) {
+  .zentro-interactive:active,
+  .zentro-card-interactive:active {
+    background-color: rgba(0, 169, 157, 0.08);
+    border-color: #00A99D;
+  }
 }
 
 .zentro-interactive:focus-visible,
@@ -215,4 +225,21 @@ code, pre, .font-mono {
   outline-offset: 2px;
   border-color: #00A99D;
   box-shadow: 0 10px 24px -6px rgba(0, 169, 157, 0.22);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .zentro-interactive,
+  .zentro-card-interactive,
+  .zentro-card-interactive .zentro-card-icon,
+  .zentro-card-interactive .zentro-card-title {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
+.zentro-media-contain {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  object-position: center;
 }

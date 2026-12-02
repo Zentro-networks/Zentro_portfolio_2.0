@@ -1016,6 +1016,36 @@ adminRouter.post('/templates', requirePermission('create'), async (req, res) => 
   res.status(201).json({ ok: true, id });
 });
 
+adminRouter.put('/templates/:id', requirePermission('edit'), async (req, res) => {
+  const { id } = req.params;
+  const { name, category, scope, config, isGlobal } = req.body || {};
+  const existing = await queryOne<any>(`SELECT * FROM custom_templates WHERE id = ?`, [id]);
+  if (!existing) {
+    res.status(404).json({ ok: false, error: 'Saved template not found.' });
+    return;
+  }
+  await execute(
+    `UPDATE custom_templates
+     SET name = ?, category = ?, scope = ?, config_json = ?, is_global = ?, updated_at = CURRENT_TIMESTAMP
+     WHERE id = ?`,
+    [
+      name ?? existing.name,
+      category ?? existing.category,
+      scope ?? existing.scope,
+      config !== undefined ? JSON.stringify(config) : existing.config_json,
+      isGlobal !== undefined ? (isGlobal ? 1 : 0) : existing.is_global,
+      id,
+    ]
+  );
+  res.json({ ok: true, id });
+});
+
+adminRouter.delete('/templates/:id', requirePermission('delete'), async (req, res) => {
+  const { id } = req.params;
+  await execute(`DELETE FROM custom_templates WHERE id = ?`, [id]);
+  res.json({ ok: true, deleted: id });
+});
+
 adminRouter.get('/custom-fields', requirePermission('view'), async (_req, res) => {
   const fields = await queryAll(`SELECT * FROM custom_field_definitions ORDER BY sort_order ASC`);
   res.json({ ok: true, fields });

@@ -444,7 +444,7 @@ export const ComponentRenderer: React.FC<{
                       <img
                         src={item.image || '/products/buildmart-landing.png'}
                         alt={item.title}
-                        className="w-full h-full object-cover"
+                        className="w-full h-full object-contain"
                       />
                       {item.badge && (
                         <span className="absolute top-3 left-3 px-2.5 py-0.5 rounded-full text-[11px] font-mono bg-[#040C0D]/80 text-[#95F2ED] border border-[#00A99D]/30">
@@ -494,7 +494,7 @@ export const ComponentRenderer: React.FC<{
                         <img
                           src={item.image || '/products/buildmart-cover.png'}
                           alt={item.title}
-                          className="w-full aspect-video object-cover rounded-lg border border-white/10"
+                          className="w-full aspect-video object-contain bg-[#040C0D] rounded-lg border border-white/10"
                         />
                       </div>
                       <div className="p-5 space-y-2">
@@ -526,7 +526,7 @@ export const ComponentRenderer: React.FC<{
                         <img
                           src={item.image || '/projects/servora-landing.png'}
                           alt={item.title}
-                          className="w-full h-full object-cover"
+                          className="w-full h-full object-contain"
                         />
                       </div>
                       <div className="p-5 space-y-1.5">
@@ -635,7 +635,7 @@ export const ComponentRenderer: React.FC<{
                   className={`${radiusClass} p-5 border zentro-interactive ${alignClass} ${cardSurface}`}
                 >
                   {item.image && (
-                    <img src={item.image} alt={item.title} className="w-full aspect-video object-cover rounded-lg mb-3" />
+                    <img src={item.image} alt={item.title} className="w-full aspect-video object-contain bg-[#040C0D] rounded-lg mb-3" />
                   )}
                   <div className="w-9 h-9 rounded-lg bg-[#087F7B]/15 text-[#087F7B] flex items-center justify-center mb-3">
                     <Icon className="w-4 h-4" />
@@ -680,7 +680,7 @@ export const ComponentRenderer: React.FC<{
               {props.eyebrow && (
                 <p className="font-mono text-xs uppercase tracking-widest text-[#087F7B]">{props.eyebrow}</p>
               )}
-              <h2 className="text-2xl sm:text-3xl lg:text-4xl font-bold tracking-tight">{props.headline}</h2>
+              <h2 className="zentro-section-heading">{props.headline}</h2>
               {props.description && <p className="text-sm sm:text-base text-[#526160]">{props.description}</p>}
             </div>
             <button
@@ -696,15 +696,15 @@ export const ComponentRenderer: React.FC<{
             {projects.map((proj: any) => (
               <div
                 key={proj.slug}
-                className="rounded-xl overflow-hidden bg-white border border-[#D6E6E4] hover:border-[#087F7B] transition-all flex flex-col justify-between"
+                className="rounded-xl overflow-hidden bg-white border border-[#D6E6E4] zentro-card-interactive flex flex-col justify-between"
               >
                 <div>
-                  <div className="aspect-video bg-[#040C0D] overflow-hidden">
+                  <div className="aspect-video bg-[#040C0D] overflow-hidden flex items-center justify-center p-1.5">
                     <img
                       src={proj.image}
                       alt={proj.name}
                       loading="lazy"
-                      className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
+                      className="w-full h-full object-contain transition-transform duration-500"
                     />
                   </div>
                   <div className="p-4 space-y-1.5">
@@ -914,7 +914,7 @@ export const ComponentRenderer: React.FC<{
           <h2 className="text-2xl font-bold">{props.headline || 'Visual Showcase'}</h2>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             {imgs.map((src: string, idx: number) => (
-              <img key={idx} src={src} alt={`Showcase ${idx + 1}`} loading="lazy" className="w-full aspect-video object-cover rounded-xl border border-[#D6E6E4]" />
+              <img key={idx} src={src} alt={`Showcase ${idx + 1}`} loading="lazy" className="w-full aspect-video object-contain bg-[#040C0D] rounded-xl border border-[#D6E6E4]" />
             ))}
           </div>
         </div>
@@ -927,7 +927,7 @@ export const ComponentRenderer: React.FC<{
     return (
       <section className={`${bgClass} ${padClass}`}>
         <div className={`${GLOBAL_FRAME_CLASS} text-center space-y-4`}>
-          <h2 className="text-2xl sm:text-4xl font-bold">{props.headline}</h2>
+          <h2 className="zentro-section-heading mx-auto">{props.headline}</h2>
           {props.subheadline && <p className="text-sm sm:text-base text-white/85 max-w-2xl mx-auto">{props.subheadline}</p>}
           {props.ctaLabel && (
             <button

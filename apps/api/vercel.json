@@ -8,6 +8,7 @@
         "maxDuration": 30,
         "includeFiles": [
           "src/**",
+          "assets/**",
           "../../packages/schemas/src/**",
           "../../packages/utilities/src/**"
         ]

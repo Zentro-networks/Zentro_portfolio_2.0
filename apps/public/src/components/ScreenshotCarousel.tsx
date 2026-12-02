@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Maximize2, Pause, Play, X } from 'lucide-react';
+import { Maximize2, Pause, Play, X, ZoomIn, ZoomOut } from 'lucide-react';
 
 export interface ScreenshotItem {
   src: string;
@@ -11,7 +11,6 @@ export interface CarouselSettings {
   durationMs?: number;
   transition?: 'fade' | 'slide' | 'zoom';
   loop?: boolean;
-  showArrows?: boolean;
   showDots?: boolean;
   showCaptions?: boolean;
   allowFullscreen?: boolean;
@@ -28,11 +27,33 @@ export const ScreenshotCarousel: React.FC<{
     typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
   const [userPaused, setUserPaused] = useState(false);
   const [hoverPaused, setHoverPaused] = useState(false);
+  const [tabHidden, setTabHidden] = useState(
+    typeof document !== 'undefined' ? document.visibilityState === 'hidden' : false
+  );
   const [fullscreenOpen, setFullscreenOpen] = useState(false);
+  const [zoomed, setZoomed] = useState(false);
   const touchStartX = useRef<number | null>(null);
 
-  const autoplayEnabled = settings.autoplay !== false && !reducedMotion && !userPaused && !hoverPaused && shots.length > 1;
-  const intervalMs = Math.max(2000, Number(settings.durationMs || 5000));
+  useEffect(() => {
+    const onVis = () => setTabHidden(document.visibilityState === 'hidden');
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
+
+  useEffect(() => {
+    setIndex(0);
+  }, [shots.length]);
+
+  const autoplayEnabled =
+    settings.autoplay !== false &&
+    !reducedMotion &&
+    !userPaused &&
+    !hoverPaused &&
+    !fullscreenOpen &&
+    !zoomed &&
+    !tabHidden &&
+    shots.length > 1;
+  const intervalMs = Math.max(2000, Number(settings.durationMs || 4000));
   const loop = settings.loop !== false;
 
   useEffect(() => {
@@ -90,21 +111,35 @@ export const ScreenshotCarousel: React.FC<{
             </button>
           )}
           {settings.allowFullscreen !== false && (
-            <button
-              type="button"
-              onClick={() => setFullscreenOpen(true)}
-              aria-label="Fullscreen screenshot"
-              className="p-1.5 rounded bg-white border border-[#D6E6E4] hover:border-[#087F7B]"
-            >
-              <Maximize2 className="w-3.5 h-3.5" />
-            </button>
+            <>
+              <button
+                type="button"
+                onClick={() => setZoomed((z) => !z)}
+                aria-label={zoomed ? 'Reset zoom' : 'Zoom screenshot'}
+                className={`p-1.5 rounded border transition-colors ${
+                  zoomed
+                    ? 'bg-[#087F7B] text-white border-[#087F7B]'
+                    : 'bg-white border-[#D6E6E4] hover:border-[#087F7B] text-[#172524]'
+                }`}
+              >
+                {zoomed ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
+              </button>
+              <button
+                type="button"
+                onClick={() => setFullscreenOpen(true)}
+                aria-label="Fullscreen screenshot"
+                className="p-1.5 rounded bg-white border border-[#D6E6E4] hover:border-[#087F7B] text-[#172524]"
+              >
+                <Maximize2 className="w-3.5 h-3.5" />
+              </button>
+            </>
           )}
         </div>
       </div>
 
-      {/* Single-Screen Slide Container */}
+      {/* Centered Single-Screen Slide Container (No side overlay arrows) */}
       <div
-        className="relative rounded-2xl overflow-hidden bg-[#040C0D] border border-[#D6E6E4] shadow-lg"
+        className="relative rounded-2xl overflow-hidden bg-[#040C0D] border border-[#D6E6E4] shadow-lg mx-auto"
         onTouchStart={(e) => {
           touchStartX.current = e.touches[0].clientX;
         }}
@@ -118,56 +153,38 @@ export const ScreenshotCarousel: React.FC<{
           touchStartX.current = null;
         }}
       >
-        <div className="aspect-video max-h-[540px] w-full flex items-center justify-center bg-[#040C0D]">
+        <div className="aspect-video max-h-[540px] w-full flex items-center justify-center bg-[#040C0D] overflow-hidden p-2">
           <img
             key={current.src}
             src={current.src}
             alt={current.label || title}
-            className={`w-full h-full transition-opacity duration-500 ${
-              settings.imageFit === 'cover' ? 'object-cover' : 'object-contain'
-            }`}
+            className={`w-full h-full transition-all duration-500 ${
+              zoomed ? 'scale-125 cursor-zoom-out' : 'scale-100'
+            } ${settings.imageFit === 'cover' ? 'object-cover' : 'object-contain'}`}
+            onClick={() => zoomed && setZoomed(false)}
           />
         </div>
         {/* Preload next slide */}
         {nextShot && nextShot.src !== current.src && <link rel="prefetch" href={nextShot.src} />}
-
-        {settings.showArrows !== false && shots.length > 1 && (
-          <>
-            <button
-              type="button"
-              onClick={goPrev}
-              aria-label="Previous screenshot"
-              className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-[#040C0D]/80 hover:bg-[#087F7B] text-white flex items-center justify-center border border-white/20 transition-colors"
-            >
-              <ChevronLeft className="w-5 h-5" />
-            </button>
-            <button
-              type="button"
-              onClick={goNext}
-              aria-label="Next screenshot"
-              className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 rounded-full bg-[#040C0D]/80 hover:bg-[#087F7B] text-white flex items-center justify-center border border-white/20 transition-colors"
-            >
-              <ChevronRight className="w-5 h-5" />
-            </button>
-          </>
-        )}
       </div>
 
-      {/* Caption & Pagination Dots */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        {settings.showCaptions !== false && (
+      {/* Centered Caption & Pagination Dots */}
+      <div className="flex flex-col items-center justify-center gap-2.5 text-center">
+        {settings.showCaptions !== false && current.label && (
           <p className="text-sm font-medium text-[#526160]">{current.label}</p>
         )}
         {settings.showDots !== false && shots.length > 1 && (
-          <div className="flex items-center gap-1.5">
-            {shots.map((_, i) => (
+          <div className="flex items-center justify-center gap-2" role="tablist" aria-label="Slide pagination">
+            {shots.map((s, i) => (
               <button
                 key={i}
                 type="button"
+                role="tab"
+                aria-selected={i === index}
                 onClick={() => setIndex(i)}
-                aria-label={`Go to slide ${i + 1}`}
-                className={`h-2 rounded-full transition-all ${
-                  i === index ? 'w-6 bg-[#087F7B]' : 'w-2 bg-[#D6E6E4] hover:bg-[#00A99D]'
+                aria-label={`Go to slide ${i + 1}${s.label ? `: ${s.label}` : ''}`}
+                className={`h-2.5 rounded-full transition-all duration-300 ${
+                  i === index ? 'w-7 bg-[#087F7B]' : 'w-2.5 bg-[#D6E6E4] hover:bg-[#00A99D]'
                 }`}
               />
             ))}

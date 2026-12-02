@@ -169,12 +169,12 @@ export const DeviceMockupFrame: React.FC<DeviceMockup3DProps> = ({
           <span className="ml-2 text-[11px] font-mono text-white/50 truncate">{title}</span>
         </div>
       )}
-      <div className="overflow-hidden rounded-xl bg-[#040C0D]">
+      <div className="overflow-hidden rounded-xl bg-[#040C0D] flex items-center justify-center">
         <img
           src={screenshotUrl}
           alt={title}
           loading="lazy"
-          className="w-full h-auto object-cover"
+          className="w-full h-auto max-h-[520px] object-contain"
         />
       </div>
     </div>

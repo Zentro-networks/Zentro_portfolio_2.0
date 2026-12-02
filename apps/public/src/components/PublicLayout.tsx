@@ -114,9 +114,9 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ bootstrap }) => {
 
       {/* Sticky Glassmorphism Header — Public site NEVER exposes Admin login */}
       <header className="sticky top-0 z-40 zentro-glass border-b border-[#00A99D]/20">
-        <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 h-16 flex items-center justify-between gap-4">
-          <Link to="/" className="flex items-center shrink-0" aria-label="ZENTRO NETWORKS Home">
-            <ZentroLogo placement="desktop-nav" theme="dark" size="sm" />
+        <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 h-[72px] flex items-center justify-between gap-4">
+          <Link to="/" className="flex items-center shrink-0 py-1" aria-label="ZENTRO NETWORKS Home">
+            <ZentroLogo placement="desktop-nav" theme="dark" size="header-responsive" />
           </Link>
 
           <nav className="hidden lg:flex items-center gap-1" aria-label="Primary Navigation">
@@ -306,7 +306,7 @@ export const PublicLayout: React.FC<PublicLayoutProps> = ({ bootstrap }) => {
       <footer className="bg-[#040C0D] text-white border-t border-[#00A99D]/20">
         <div className="max-w-[1480px] mx-auto px-4 sm:px-6 lg:px-10 xl:px-12 py-12 grid grid-cols-1 md:grid-cols-4 gap-8">
           <div className="space-y-4">
-            <ZentroLogo placement="footer" theme="dark" size="sm" />
+            <ZentroLogo placement="footer" theme="dark" size="md" />
             <p className="text-sm text-[#9FAEAD]">{footer.tagline || 'Connect. Create. Conquer.'}</p>
             <div className="space-y-2 text-xs text-[#9FAEAD]">
               <div className="flex items-center gap-2">

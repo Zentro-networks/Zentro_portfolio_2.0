@@ -123,18 +123,20 @@ export interface ZentroLogoProps {
   placement?: LogoPlacement;
   theme?: 'dark' | 'light';
   variant?: OfficialLogoVariant;
-  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl';
+  size?: 'xs' | 'sm' | 'md' | 'lg' | 'xl' | 'header-responsive';
   animated?: 'none' | 'glow' | 'reveal' | 'orbital';
   className?: string;
   alt?: string;
+  customWidthPx?: number;
 }
 
 const SIZE_CLASSES: Record<NonNullable<ZentroLogoProps['size']>, string> = {
-  xs: 'h-6 w-auto',
-  sm: 'h-8 w-auto',
-  md: 'h-10 w-auto',
+  xs: 'h-7 w-auto',
+  sm: 'h-9 w-auto',
+  md: 'h-11 w-auto',
   lg: 'h-16 w-auto',
   xl: 'h-24 w-auto',
+  'header-responsive': 'w-[140px] sm:w-[162px] lg:w-[188px] h-auto max-h-14',
 };
 
 export const ZentroLogo: React.FC<ZentroLogoProps> = ({
@@ -145,10 +147,16 @@ export const ZentroLogo: React.FC<ZentroLogoProps> = ({
   animated = 'none',
   className = '',
   alt = 'ZENTRO NETWORKS — Connect. Create. Conquer.',
+  customWidthPx,
 }) => {
   const resolvedKey = resolveLogoForPlacement(placement, theme, variant);
   const meta = OFFICIAL_LOGOS[resolvedKey];
-  const useFullRes = size === 'lg' || size === 'xl' || placement === 'hero' || placement === 'admin-login';
+  const useFullRes =
+    size === 'lg' ||
+    size === 'xl' ||
+    size === 'header-responsive' ||
+    placement === 'hero' ||
+    placement === 'admin-login';
   const imgSrc = useFullRes ? meta.webp : meta.srcSmall;
 
   const animClass =
@@ -168,7 +176,8 @@ export const ZentroLogo: React.FC<ZentroLogoProps> = ({
         alt={alt}
         loading={placement === 'hero' || placement === 'desktop-nav' ? 'eager' : 'lazy'}
         decoding="async"
-        className={`object-contain rounded-md ${SIZE_CLASSES[size]}`}
+        style={customWidthPx ? { width: `${customWidthPx}px`, height: 'auto' } : undefined}
+        className={`object-contain rounded-md ${customWidthPx ? '' : SIZE_CLASSES[size]}`}
       />
     </picture>
   );

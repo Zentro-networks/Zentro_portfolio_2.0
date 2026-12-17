@@ -60,7 +60,9 @@ export const BilingualDemoPlayer: React.FC<{
   product: any;
   demo: DemoRecord;
   compact?: boolean;
-}> = ({ product, demo, compact = false }) => {
+  initialRoleFilter?: string;
+  initialModuleFilter?: string;
+}> = ({ product, demo, compact = false, initialRoleFilter = 'all', initialModuleFilter = 'all' }) => {
   const availableLangs = useMemo(() => {
     const keys = Object.keys(demo?.videoSources || {}).filter((k) => Boolean(demo.videoSources?.[k]?.url));
     if (keys.length === 0 && demo?.video_url) return ['en'];
@@ -104,8 +106,16 @@ export const BilingualDemoPlayer: React.FC<{
       .sort((a, b) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0) || (a.timestamp_seconds || 0) - (b.timestamp_seconds || 0));
   }, [demo?.chapters, lang]);
 
-  const [roleFilter, setRoleFilter] = useState<string>('all');
-  const [moduleFilter, setModuleFilter] = useState<string>('all');
+  const [roleFilter, setRoleFilter] = useState<string>(initialRoleFilter);
+  const [moduleFilter, setModuleFilter] = useState<string>(initialModuleFilter);
+
+  useEffect(() => {
+    setRoleFilter(initialRoleFilter);
+  }, [initialRoleFilter]);
+
+  useEffect(() => {
+    setModuleFilter(initialModuleFilter);
+  }, [initialModuleFilter]);
 
   const filteredChapters = useMemo(() => {
     return chaptersForLang.filter((c) => {

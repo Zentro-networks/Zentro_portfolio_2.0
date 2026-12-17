@@ -277,6 +277,14 @@ export const DemoTheatrePage: React.FC<{ bootstrap: any }> = ({ bootstrap }) => 
                 </ul>
               </div>
             )}
+            {currentDemo && (
+              <BilingualDemoPlayer
+                product={product}
+                demo={currentDemo}
+                compact
+                initialRoleFilter={roles[selectedRoleIdx]?.id || 'all'}
+              />
+            )}
           </div>
         )}
 
@@ -308,6 +316,14 @@ export const DemoTheatrePage: React.FC<{ bootstrap: any }> = ({ bootstrap }) => 
                     screenshotUrl={modules[selectedModuleIdx].previewImage}
                     title={modules[selectedModuleIdx].name}
                     device="desktop"
+                  />
+                )}
+                {currentDemo && (
+                  <BilingualDemoPlayer
+                    product={product}
+                    demo={currentDemo}
+                    compact
+                    initialModuleFilter={modules[selectedModuleIdx]?.id || 'all'}
                   />
                 )}
               </div>

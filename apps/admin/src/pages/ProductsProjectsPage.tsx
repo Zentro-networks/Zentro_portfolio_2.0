@@ -5,6 +5,7 @@ import { slugify } from '@zentro/utilities';
 import { apiFetch } from '../lib/api';
 import { MediaPicker } from '../components/MediaPicker';
 import { useFeedback } from '../components/FeedbackContext';
+import { DemoTheatreStudio } from '../components/DemoTheatreStudio';
 
 const PRODUCT_19_STAGES = [
   '1. Identity & URL', '2. Branding & Hero', '3. Problem & Solution', '4. Architecture',
@@ -631,131 +632,7 @@ export const ProductsProjectsPage: React.FC<{ tab: 'products' | 'theatre' | 'pro
       )}
 
       {/* THEATRE STUDIO TAB */}
-      {tab === 'theatre' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-5 rounded-xl bg-white border border-[#D6E6E4] p-5 space-y-4">
-            <h1 className="text-xl font-bold flex items-center gap-2">
-              <Video className="w-5 h-5 text-[#087F7B]" /> Product Demonstration Theatre Studio
-            </h1>
-            <form onSubmit={createDemo} className="space-y-3 text-xs">
-              <div>
-                <label className="block font-semibold mb-1">Target Product</label>
-                <select
-                  value={demoForm.productId}
-                  onChange={(e) => setDemoForm({ ...demoForm, productId: e.target.value })}
-                  className="w-full px-3 py-2 rounded border border-[#D6E6E4]"
-                >
-                  {(prodRes?.products || []).map((p: any) => (
-                    <option key={p.id} value={p.id}>{p.name}</option>
-                  ))}
-                </select>
-              </div>
-              <div>
-                <label className="block font-semibold mb-1">Demonstration Title *</label>
-                <input type="text" required value={demoForm.title} onChange={(e) => setDemoForm({ ...demoForm, title: e.target.value })} className="w-full px-3 py-2 rounded border border-[#D6E6E4]" placeholder="e.g. POS Billing & Held Bills Walkthrough" />
-              </div>
-              <MediaPicker
-                label="Demonstration Video (Upload MP4/WebM, Library, or URL)"
-                accept="video"
-                value={demoForm.videoUrl}
-                onChange={(url) => setDemoForm({ ...demoForm, videoUrl: url })}
-              />
-              <MediaPicker
-                label="Demonstration Thumbnail"
-                accept="image"
-                value={demoForm.thumbnailUrl}
-                onChange={(url) => setDemoForm({ ...demoForm, thumbnailUrl: url })}
-              />
-              <div>
-                <label className="block font-semibold mb-1">Initial Chapter Title</label>
-                <input type="text" value={demoForm.chapterTitle} onChange={(e) => setDemoForm({ ...demoForm, chapterTitle: e.target.value })} className="w-full px-3 py-2 rounded border border-[#D6E6E4]" />
-              </div>
-              <div>
-                <label className="block font-semibold mb-1">Interactive Hotspot Label</label>
-                <input type="text" value={demoForm.hotspotLabel} onChange={(e) => setDemoForm({ ...demoForm, hotspotLabel: e.target.value })} className="w-full px-3 py-2 rounded border border-[#D6E6E4]" />
-              </div>
-              <button type="submit" className="w-full py-2.5 rounded-lg bg-[#087F7B] text-white font-semibold">
-                Add Demonstration to Theatre
-              </button>
-            </form>
-          </div>
-
-          <div className="lg:col-span-7 rounded-xl bg-white border border-[#D6E6E4] p-5 space-y-3">
-            <h2 className="font-bold text-sm">Configured Demonstrations</h2>
-            {(prodRes?.products || []).map((p: any) => (
-              <div key={p.id} className="space-y-2 pb-3 border-b border-[#EEF2EE]">
-                <div className="text-xs font-mono font-bold text-[#087F7B]">{p.name} ({(p.demonstrations || []).length})</div>
-                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                  {(p.demonstrations || []).map((d: any) => (
-                    <div key={d.id} className="p-2.5 rounded-lg bg-[#F4F7F3] border border-[#D6E6E4] text-xs flex items-center justify-between gap-2">
-                      <div className="min-w-0">
-                        <div className="font-semibold truncate">{d.title}</div>
-                        <div className="text-[10px] font-mono text-[#526160]">{d.video_url ? 'Video attached' : 'Screenshot stage'}</div>
-                      </div>
-                      <div className="flex items-center gap-1 shrink-0">
-                        <button
-                          type="button"
-                          onClick={() => setEditingDemo({ ...d, videoUrl: d.video_url || '', thumbnailUrl: d.thumbnail_url || '' })}
-                          className="px-2 py-1 rounded bg-[#087F7B] text-white font-semibold text-[11px]"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          type="button"
-                          onClick={async () => {
-                            if (!window.confirm(`Delete demonstration "${d.title}"?`)) return;
-                            await apiFetch(`/api/admin/demonstrations/${d.id}`, { method: 'DELETE' });
-                            qc.invalidateQueries({ queryKey: ['admin-products'] });
-                          }}
-                          className="p-1 text-[#BA1A1A]"
-                        >
-                          <Trash2 className="w-3.5 h-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-
-          {editingDemo && (
-            <div className="fixed inset-0 z-[60] bg-black/60 flex items-center justify-center p-4">
-              <form
-                onSubmit={async (e) => {
-                  e.preventDefault();
-                  await apiFetch(`/api/admin/demonstrations/${editingDemo.id}`, {
-                    method: 'PUT',
-                    body: JSON.stringify({
-                      title: editingDemo.title,
-                      description: editingDemo.description,
-                      videoUrl: editingDemo.videoUrl || null,
-                      thumbnailUrl: editingDemo.thumbnailUrl || null,
-                    }),
-                  });
-                  setMsg(`Updated demonstration "${editingDemo.title}".`);
-                  setEditingDemo(null);
-                  qc.invalidateQueries({ queryKey: ['admin-products'] });
-                }}
-                className="bg-white rounded-2xl max-w-lg w-full p-6 space-y-3 text-xs"
-              >
-                <div className="flex justify-between items-center">
-                  <h3 className="font-bold text-sm">Edit Demonstration Video</h3>
-                  <button type="button" onClick={() => setEditingDemo(null)}><X className="w-4 h-4" /></button>
-                </div>
-                <input type="text" required value={editingDemo.title} onChange={(e) => setEditingDemo({ ...editingDemo, title: e.target.value })} className="w-full px-3 py-2 rounded border border-[#D6E6E4]" />
-                <textarea rows={2} value={editingDemo.description || ''} onChange={(e) => setEditingDemo({ ...editingDemo, description: e.target.value })} className="w-full px-3 py-2 rounded border border-[#D6E6E4]" />
-                <MediaPicker label="Video (Upload MP4/WebM, Library, or URL)" accept="video" value={editingDemo.videoUrl || ''} onChange={(url) => setEditingDemo({ ...editingDemo, videoUrl: url })} />
-                <MediaPicker label="Thumbnail Image" accept="image" value={editingDemo.thumbnailUrl || ''} onChange={(url) => setEditingDemo({ ...editingDemo, thumbnailUrl: url })} />
-                <div className="flex justify-end gap-2 pt-2">
-                  <button type="button" onClick={() => setEditingDemo(null)} className="px-4 py-2 rounded border border-[#D6E6E4]">Cancel</button>
-                  <button type="submit" className="px-5 py-2 rounded bg-[#087F7B] text-white font-semibold">Save Video</button>
-                </div>
-              </form>
-            </div>
-          )}
-        </div>
-      )}
+      {tab === 'theatre' && <DemoTheatreStudio products={prodRes?.products || []} />}
 
       {/* PROJECTS & CUSTOM FIELDS TAB */}
       {tab === 'projects' && (

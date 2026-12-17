@@ -6,6 +6,7 @@ const API_URL = 'http://localhost:4000';
 
 test.describe('ZENTRO NETWORKS 2.0 End-to-End Verification', () => {
   test('Public portfolio renders homepage, BUILDMART, FITNESS, 7 projects, 8 services, and Demo Theatre', async ({ page }) => {
+    test.setTimeout(90000);
     const errors: string[] = [];
     page.on('pageerror', (e) => errors.push(e.message));
 

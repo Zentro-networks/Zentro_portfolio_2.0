@@ -442,12 +442,25 @@ adminRouter.get('/products', requirePermission('view'), async (_req, res) => {
   const rows = await queryAll<any>(`SELECT * FROM products WHERE is_deleted = 0 ORDER BY sort_order ASC`);
   const products = await Promise.all(
     rows.map(async (row: any) => {
-      const [roles, modules, workflow, demonstrations] = await Promise.all([
+      const [roles, modules, workflow, demoRows] = await Promise.all([
         queryAll(`SELECT * FROM product_roles WHERE product_id = ? ORDER BY sort_order ASC`, [row.id]),
         queryAll(`SELECT * FROM product_modules WHERE product_id = ? ORDER BY sort_order ASC`, [row.id]),
         queryAll(`SELECT * FROM product_workflows WHERE product_id = ? ORDER BY sort_order ASC`, [row.id]),
         queryAll(`SELECT * FROM product_demonstrations WHERE product_id = ? ORDER BY sort_order ASC`, [row.id]),
       ]);
+      const demonstrations = await Promise.all(
+        demoRows.map(async (d: any) => {
+          const rawChapters = await queryAll<any>(`SELECT * FROM demo_chapters WHERE demo_id = ?`, [d.id]);
+          const chapters = rawChapters
+            .slice()
+            .sort((a: any, b: any) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0) || (a.timestamp_seconds || 0) - (b.timestamp_seconds || 0));
+          const parsedSources = parseJson<Record<string, any>>(d.video_sources_json, {});
+          if (!parsedSources.en && d.video_url) {
+            parsedSources.en = { url: d.video_url, durationSeconds: d.duration_seconds || 0, label: 'English' };
+          }
+          return { ...d, videoSources: parsedSources, chapters };
+        })
+      );
       return {
         ...row,
         highlights: parseJson(row.highlights_json, []),
@@ -646,17 +659,47 @@ adminRouter.post('/demonstrations', requirePermission('create'), async (req, res
     return;
   }
   const id = newId('demo');
+  const videoSourcesJson = JSON.stringify(d.videoSources || (d.videoUrl ? { en: { url: d.videoUrl, durationSeconds: Number(d.durationSeconds || 60), label: 'English' } } : {}));
   await execute(
-    `INSERT INTO product_demonstrations (id, product_id, title, description, video_url, thumbnail_url, duration_seconds, role_key, module_key, device_frame, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'published')`,
-    [id, d.productId, d.title, d.description || '', d.videoUrl || null, d.thumbnailUrl || null, Number(d.durationSeconds || 60), d.roleKey || null, d.moduleKey || null, d.deviceFrame || 'desktop']
+    `INSERT INTO product_demonstrations (id, product_id, title, description, video_url, video_sources_json, thumbnail_url, duration_seconds, role_key, module_key, device_frame, sort_order, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      id,
+      d.productId,
+      d.title,
+      d.description || '',
+      d.videoUrl || d.videoSources?.en?.url || null,
+      videoSourcesJson,
+      d.thumbnailUrl || null,
+      Number(d.durationSeconds || d.videoSources?.en?.durationSeconds || 60),
+      d.roleKey || null,
+      d.moduleKey || null,
+      d.deviceFrame || 'desktop',
+      Number(d.sortOrder ?? 10),
+      d.status || 'published',
+    ]
   );
 
   for (let idx = 0; idx < (d.chapters || []).length; idx++) {
     const c = d.chapters[idx];
-    await execute(`INSERT INTO demo_chapters (id, demo_id, title, description, timestamp_seconds, sort_order) VALUES (?, ?, ?, ?, ?, ?)`, [
-      newId('ch'), id, c.title, c.description || '', Number(c.timestampSeconds || 0), idx,
-    ]);
+    await execute(
+      `INSERT INTO demo_chapters (id, demo_id, chapter_key, language, title, description, timestamp_seconds, end_seconds, thumbnail_url, role_key, module_key, sort_order)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        newId('ch'),
+        id,
+        c.chapterKey || c.chapter_key || `ch_${idx + 1}`,
+        c.language || 'en',
+        c.title,
+        c.description || '',
+        Number(c.timestampSeconds ?? c.timestamp_seconds ?? 0),
+        c.endSeconds !== undefined ? Number(c.endSeconds) : c.end_seconds !== undefined ? Number(c.end_seconds) : null,
+        c.thumbnailUrl || c.thumbnail_url || null,
+        c.roleKey || c.role_key || null,
+        c.moduleKey || c.module_key || null,
+        idx,
+      ]
+    );
   }
 
   for (const h of d.hotspots || []) {
@@ -672,35 +715,63 @@ adminRouter.post('/demonstrations', requirePermission('create'), async (req, res
 adminRouter.put('/demonstrations/:id', requirePermission('edit'), async (req, res) => {
   const d = req.body || {};
   const id = pStr(req.params.id);
+  const videoSourcesJson = d.videoSources !== undefined ? JSON.stringify(d.videoSources) : null;
+  const primaryVideoUrl = d.videoUrl ?? d.videoSources?.en?.url ?? null;
   await execute(
     `UPDATE product_demonstrations SET
       title = COALESCE(?, title),
       description = COALESCE(?, description),
       video_url = COALESCE(?, video_url),
+      video_sources_json = COALESCE(?, video_sources_json),
       thumbnail_url = COALESCE(?, thumbnail_url),
       captions_url = COALESCE(?, captions_url),
       duration_seconds = COALESCE(?, duration_seconds),
       role_key = COALESCE(?, role_key),
       module_key = COALESCE(?, module_key),
       device_frame = COALESCE(?, device_frame),
+      sort_order = COALESCE(?, sort_order),
       status = COALESCE(?, status)
      WHERE id = ?`,
     [
-      d.title ?? null, d.description ?? null, d.videoUrl ?? null, d.thumbnailUrl ?? null,
+      d.title ?? null, d.description ?? null, primaryVideoUrl, videoSourcesJson, d.thumbnailUrl ?? null,
       d.captionsUrl ?? null, d.durationSeconds !== undefined ? Number(d.durationSeconds) : null,
-      d.roleKey ?? null, d.moduleKey ?? null, d.deviceFrame ?? null, d.status ?? null, id,
+      d.roleKey ?? null, d.moduleKey ?? null, d.deviceFrame ?? null,
+      d.sortOrder !== undefined ? Number(d.sortOrder) : null, d.status ?? null, id,
     ]
   );
   if (Array.isArray(d.chapters)) {
     await execute(`DELETE FROM demo_chapters WHERE demo_id = ?`, [id]);
     for (let idx = 0; idx < d.chapters.length; idx++) {
       const c = d.chapters[idx];
-      await execute(`INSERT INTO demo_chapters (id, demo_id, title, description, timestamp_seconds, sort_order) VALUES (?, ?, ?, ?, ?, ?)`, [
-        newId('ch'), id, c.title, c.description || '', Number(c.timestampSeconds || 0), idx,
-      ]);
+      await execute(
+        `INSERT INTO demo_chapters (id, demo_id, chapter_key, language, title, description, timestamp_seconds, end_seconds, thumbnail_url, role_key, module_key, sort_order)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          newId('ch'),
+          id,
+          c.chapterKey || c.chapter_key || `ch_${idx + 1}`,
+          c.language || 'en',
+          c.title,
+          c.description || '',
+          Number(c.timestampSeconds ?? c.timestamp_seconds ?? 0),
+          c.endSeconds !== undefined && c.endSeconds !== null ? Number(c.endSeconds) : c.end_seconds !== undefined && c.end_seconds !== null ? Number(c.end_seconds) : null,
+          c.thumbnailUrl || c.thumbnail_url || null,
+          c.roleKey || c.role_key || null,
+          c.moduleKey || c.module_key || null,
+          Number(c.sortOrder ?? c.sort_order ?? idx),
+        ]
+      );
     }
   }
   await writeAuditLog({ actorId: req.user!.id, actorEmail: req.user!.email, action: 'demo_updated', entityType: 'demonstration', entityId: id });
+  res.json({ ok: true });
+});
+
+adminRouter.post('/demonstrations/reorder', requirePermission('edit'), async (req, res) => {
+  const { orderedIds = [] } = req.body || {};
+  for (let i = 0; i < orderedIds.length; i++) {
+    await execute(`UPDATE product_demonstrations SET sort_order = ? WHERE id = ?`, [i, orderedIds[i]]);
+  }
   res.json({ ok: true });
 });
 

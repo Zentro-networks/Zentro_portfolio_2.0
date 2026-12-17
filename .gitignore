@@ -14,6 +14,10 @@ build/
 *.db-shm
 apps/api/data/
 apps/api/uploads/
+demo-videos/
+apps/admin/src/demo-videos/
+tmp-videos/
+*.mp4
 
 # Environment
 .env

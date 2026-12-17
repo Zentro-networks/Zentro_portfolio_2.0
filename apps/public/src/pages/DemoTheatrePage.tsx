@@ -26,6 +26,7 @@ import { formatDuration, sanitizeUrl } from '@zentro/utilities';
 import { trackEvent } from '../lib/api';
 import { LiveWebsitePreview } from '../components/LiveWebsitePreview';
 import { ScreenshotCarousel } from '../components/ScreenshotCarousel';
+import { BilingualDemoPlayer } from '../components/BilingualDemoPlayer';
 
 type TheatreMode =
   | 'cinematic'
@@ -142,7 +143,7 @@ export const DemoTheatrePage: React.FC<{ bootstrap: any }> = ({ bootstrap }) => 
             </p>
             <h1 className="zentro-page-heading mt-1">Product Demonstration Theatre</h1>
           </div>
-          <div className="flex flex-wrap gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {products.map((p) => (
               <button
                 key={p.slug}
@@ -157,6 +158,22 @@ export const DemoTheatrePage: React.FC<{ bootstrap: any }> = ({ bootstrap }) => 
                 {p.name}
               </button>
             ))}
+            {product.liveUrl && (
+              <a
+                href={sanitizeUrl(product.liveUrl)}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-lg border border-[#00A99D]/40 text-[#95F2ED] hover:bg-[#071415] text-xs font-semibold"
+              >
+                Open Live Product <ExternalLink className="w-3.5 h-3.5" />
+              </a>
+            )}
+            <Link
+              to={`/contact?product=${product.slug}`}
+              className="px-3.5 py-2 rounded-lg bg-[#087F7B] hover:bg-[#00A99D] text-white text-xs font-semibold"
+            >
+              Request Demo
+            </Link>
           </div>
         </div>
 
@@ -185,196 +202,44 @@ export const DemoTheatrePage: React.FC<{ bootstrap: any }> = ({ bootstrap }) => 
           })}
         </div>
 
-        {/* MODE 1: CINEMATIC */}
-        {mode === 'cinematic' && (
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-            <div className="lg:col-span-8 space-y-4">
-              <div
-                ref={stageRef}
-                className="relative rounded-2xl overflow-hidden bg-[#071415] border border-[#00A99D]/30"
-              >
-                {hasRealVideo ? (
-                  <video
-                    ref={videoRef}
-                    src={currentDemo.video_url}
-                    poster={currentDemo.thumbnail_url || product.heroImage}
-                    muted={muted}
-                    onTimeUpdate={(e) => setCurrentTime(e.currentTarget.currentTime)}
-                    onLoadedMetadata={(e) => setDuration(e.currentTarget.duration || 90)}
-                    onEnded={() => {
-                      setPlaying(false);
-                      trackEvent('demo_complete', '/demo-theatre', product.slug);
-                    }}
-                    className="w-full aspect-video object-contain bg-black"
-                  >
-                    {currentDemo.captions_url && captionsOn && (
-                      <track kind="captions" src={currentDemo.captions_url} default />
-                    )}
-                  </video>
-                ) : (
-                  <div className="relative aspect-video bg-[#040C0D] flex items-center justify-center overflow-hidden">
-                    <img
-                      src={currentDemo?.thumbnail_url || product.heroImage}
-                      alt={currentDemo?.title || product.name}
-                      className="w-full h-full object-contain"
-                    />
-                    <div className="absolute top-3 left-3 px-3 py-1.5 rounded-lg zentro-glass text-[11px] font-mono text-[#95F2ED] flex items-center gap-2">
-                      <Info className="w-3.5 h-3.5 text-[#00A99D]" />
-                      <span>Interactive Screenshot Stage · Upload MP4/WebM in Admin Theatre Studio for video stream</span>
-                    </div>
+        {/* MODE 1: CINEMATIC (Bilingual Tamil | English Chapter-Based Player) */}
+        {mode === 'cinematic' && currentDemo && (
+          <div className="space-y-6">
+            <BilingualDemoPlayer product={product} demo={currentDemo} />
 
-                    {/* Interactive Hotspots */}
-                    {hotspots.map((hs: any) => (
-                      <button
-                        key={hs.id}
-                        type="button"
-                        onClick={() => setActiveHotspot(hs)}
-                        style={{ left: `${hs.x_percent}%`, top: `${hs.y_percent}%` }}
-                        aria-label={`Hotspot: ${hs.label}`}
-                        className="absolute -translate-x-1/2 -translate-y-1/2 w-7 h-7 rounded-full bg-[#00A99D] text-[#040C0D] font-bold text-xs shadow-lg ring-4 ring-[#00A99D]/30 hover:scale-110 transition-transform"
-                      >
-                        +
-                      </button>
-                    ))}
-                  </div>
-                )}
-
-                {activeHotspot && (
-                  <div className="bg-[#0E1D1E] border-t border-[#00A99D]/30 p-3 flex items-center justify-between gap-4 text-xs">
-                    <div>
-                      <span className="font-bold text-[#00A99D]">{activeHotspot.label}: </span>
-                      <span className="text-white/90">{activeHotspot.detail}</span>
-                    </div>
+            {demos.length > 1 && (
+              <div className="space-y-2">
+                <h3 className="text-xs font-mono uppercase tracking-wider text-[#00A99D]">
+                  All {product.name} Demonstrations ({demos.length})
+                </h3>
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+                  {demos.map((d: any, idx: number) => (
                     <button
+                      key={d.id}
                       type="button"
-                      onClick={() => setActiveHotspot(null)}
-                      className="text-white/60 hover:text-white font-mono"
+                      onClick={() => setSelectedDemoIdx(idx)}
+                      className={`text-left p-3 rounded-xl border transition-all flex items-center gap-3 ${
+                        selectedDemoIdx === idx
+                          ? 'bg-[#087F7B]/20 border-[#00A99D]'
+                          : 'bg-[#071415] border-white/10 hover:border-white/25'
+                      }`}
                     >
-                      Close
+                      <img
+                        src={d.thumbnail_url || product.heroImage}
+                        alt={d.title}
+                        className="w-14 h-10 rounded object-contain shrink-0 bg-black"
+                      />
+                      <div className="min-w-0">
+                        <div className="text-xs font-bold truncate">{d.title}</div>
+                        <div className="text-[11px] text-[#9FAEAD] truncate">
+                          {d.videoSources?.ta?.url ? 'தமிழ் · English' : d.module_key || 'Walkthrough'}
+                        </div>
+                      </div>
                     </button>
-                  </div>
-                )}
-
-                {/* Theatre Controls Bar */}
-                <div className="bg-[#071415] border-t border-white/10 p-3 space-y-2">
-                  <input
-                    type="range"
-                    min={0}
-                    max={duration || 90}
-                    value={currentTime}
-                    onChange={(e) => seekTo(Number(e.target.value))}
-                    aria-label="Seek demonstration timeline"
-                    className="w-full accent-[#00A99D]"
-                  />
-                  <div className="flex flex-wrap items-center justify-between gap-3 text-xs">
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={togglePlay}
-                        className="p-1.5 rounded bg-[#087F7B] hover:bg-[#00A99D] text-white"
-                        aria-label={playing ? 'Pause' : 'Play'}
-                      >
-                        {playing ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setMuted((m) => !m);
-                          if (videoRef.current) videoRef.current.muted = !muted;
-                        }}
-                        aria-label="Toggle mute"
-                        className="p-1.5 rounded hover:bg-white/10"
-                      >
-                        {muted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-                      </button>
-                      <span className="font-mono tabular-nums text-[#9FAEAD]">
-                        {formatDuration(currentTime)} / {formatDuration(duration)}
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-2">
-                      <button
-                        type="button"
-                        onClick={changeSpeed}
-                        className="px-2 py-1 rounded bg-white/5 font-mono hover:bg-white/10"
-                      >
-                        {speed}x
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setCaptionsOn((c) => !c)}
-                        className={`px-2 py-1 rounded font-mono ${captionsOn ? 'bg-[#087F7B]/30 text-[#95F2ED]' : 'bg-white/5 text-[#778581]'}`}
-                      >
-                        CC
-                      </button>
-                      <button
-                        type="button"
-                        onClick={toggleFullscreen}
-                        aria-label="Fullscreen"
-                        className="p-1.5 rounded hover:bg-white/10"
-                      >
-                        <Maximize2 className="w-4 h-4" />
-                      </button>
-                    </div>
-                  </div>
+                  ))}
                 </div>
               </div>
-
-              {/* Chapter Timeline */}
-              {chapters.length > 0 && (
-                <div className="rounded-xl bg-[#071415] border border-white/10 p-4 space-y-2">
-                  <h3 className="text-xs font-mono uppercase tracking-wider text-[#00A99D]">Chapter Timeline</h3>
-                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
-                    {chapters.map((ch: any) => (
-                      <button
-                        key={ch.id}
-                        type="button"
-                        onClick={() => seekTo(ch.timestamp_seconds)}
-                        className="text-left p-3 rounded-lg bg-[#040C0D] border border-white/10 hover:border-[#00A99D] transition-colors"
-                      >
-                        <span className="text-[11px] font-mono text-[#00A99D]">
-                          {formatDuration(ch.timestamp_seconds)}
-                        </span>
-                        <div className="text-xs font-bold mt-0.5">{ch.title}</div>
-                        <p className="text-[11px] text-[#9FAEAD] line-clamp-2 mt-1">{ch.description}</p>
-                      </button>
-                    ))}
-                  </div>
-                </div>
-              )}
-            </div>
-
-            {/* Demo Playlist Sidebar */}
-            <div className="lg:col-span-4 space-y-2 max-h-[600px] overflow-y-auto pr-1">
-              <h3 className="text-xs font-mono uppercase tracking-wider text-[#00A99D] mb-2">
-                {product.name} Demonstrations ({demos.length})
-              </h3>
-              {demos.map((d: any, idx: number) => (
-                <button
-                  key={d.id}
-                  type="button"
-                  onClick={() => {
-                    setSelectedDemoIdx(idx);
-                    setCurrentTime(0);
-                    setActiveHotspot(null);
-                  }}
-                  className={`w-full text-left p-3 rounded-xl border transition-all flex items-center gap-3 ${
-                    selectedDemoIdx === idx
-                      ? 'bg-[#087F7B]/20 border-[#00A99D]'
-                      : 'bg-[#071415] border-white/10 hover:border-white/25'
-                  }`}
-                >
-                  <img
-                    src={d.thumbnail_url || product.heroImage}
-                    alt={d.title}
-                    className="w-16 h-11 rounded object-contain shrink-0 bg-black"
-                  />
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold truncate">{d.title}</div>
-                    <div className="text-[11px] text-[#9FAEAD] truncate">{d.module_key}</div>
-                  </div>
-                </button>
-              ))}
-            </div>
+            )}
           </div>
         )}
 

@@ -5,6 +5,7 @@ import { DeviceMockupFrame } from '@zentro/three-d';
 import { sanitizeUrl } from '@zentro/utilities';
 import { trackEvent } from '../lib/api';
 import { LiveWebsitePreview } from '../components/LiveWebsitePreview';
+import { BilingualDemoPlayer } from '../components/BilingualDemoPlayer';
 
 export const ProductDetailPage: React.FC<{ bootstrap: any }> = ({ bootstrap }) => {
   const { slug } = useParams<{ slug: string }>();
@@ -105,6 +106,20 @@ export const ProductDetailPage: React.FC<{ bootstrap: any }> = ({ bootstrap }) =
                 ...modules.map((m: any) => m.previewImage).filter(Boolean),
               ]}
               previewSettings={product.previewSettings}
+            />
+          </div>
+        )}
+
+        {/* Bilingual Video Walkthrough Player (Tamil | English) */}
+        {(product.demonstrations || []).some((d: any) => d.video_url || Object.keys(d.videoSources || {}).length > 0) && (
+          <div className="pt-6 space-y-3">
+            <h2 className="text-xs font-mono uppercase tracking-widest text-[#00A99D]">
+              Product Video Demonstration (தமிழ் | English)
+            </h2>
+            <BilingualDemoPlayer
+              product={product}
+              demo={(product.demonstrations || []).find((d: any) => d.video_url || Object.keys(d.videoSources || {}).length > 0)}
+              compact
             />
           </div>
         )}

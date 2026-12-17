@@ -68,11 +68,18 @@ async function hydrateProduct(row: any) {
 
   const demos = await Promise.all(
     demoRows.map(async (d: any) => {
-      const [chapters, hotspots] = await Promise.all([
-        queryAll<any>(`SELECT * FROM demo_chapters WHERE demo_id = ? ORDER BY sort_order ASC`, [d.id]),
+      const [rawChapters, hotspots] = await Promise.all([
+        queryAll<any>(`SELECT * FROM demo_chapters WHERE demo_id = ?`, [d.id]),
         queryAll<any>(`SELECT * FROM demo_hotspots WHERE demo_id = ?`, [d.id]),
       ]);
-      return { ...d, chapters, hotspots };
+      const chapters = rawChapters
+        .slice()
+        .sort((a: any, b: any) => (Number(a.sort_order) || 0) - (Number(b.sort_order) || 0) || (a.timestamp_seconds || 0) - (b.timestamp_seconds || 0));
+      const parsedSources = parseJson<Record<string, any>>(d.video_sources_json, {});
+      if (!parsedSources.en && d.video_url) {
+        parsedSources.en = { url: d.video_url, durationSeconds: d.duration_seconds || 0, label: 'English' };
+      }
+      return { ...d, videoSources: parsedSources, chapters, hotspots };
     })
   );
 
